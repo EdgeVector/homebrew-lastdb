@@ -4,14 +4,14 @@
 class Lastdb < Formula
   desc "LastDB Mini local-first database daemon"
   homepage "https://thelastdb.com"
-  version "0.23.54"
+  version "0.23.55"
   license "Apache-2.0"
 
   on_macos do
     # Apple Silicon only (2026-07-05): the release pipeline no longer builds
     # Intel-mac or Linux tarballs. Re-add a block here if a consumer appears.
-    url "https://github.com/EdgeVector/homebrew-lastdb/releases/download/v0.23.54/lastdb-aarch64-apple-darwin.tar.gz"
-    sha256 "ff395d4cee3907c07e0f273af064c691ffbaac536a7652880638e0f9d8830f5e"
+    url "https://github.com/EdgeVector/homebrew-lastdb/releases/download/v0.23.55/lastdb-aarch64-apple-darwin.tar.gz"
+    sha256 "6dabcd899eed462eb19bdee3abeca4749dfebd4500a7a9a9a9fe73cabd09456f"
   end
 
   conflicts_with "edgevector/folddb/folddb",
