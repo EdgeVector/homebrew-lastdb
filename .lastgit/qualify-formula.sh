@@ -9,7 +9,8 @@ cmp Formula/lastdb.rb "$tap/Formula/lastdb.rb"
 brew install edgevector/lastdb/lastdb </dev/null
 version="$(awk -F'"' '/^  version "/ {print $2}' Formula/lastdb.rb)"
 [[ -n "$version" ]]
-if grep -q 'lastdb setup --' Formula/lastdb.rb || lastdb setup --help >/dev/null 2>&1; then
+previous="$(git show "${BASE:-HEAD}:Formula/lastdb.rb" 2>/dev/null || true)"
+if [[ "$previous" == *"lastdb setup --"* ]] || grep -q 'lastdb setup --' Formula/lastdb.rb || lastdb setup --help >/dev/null 2>&1; then
     lastdb setup --non-interactive --json </dev/null | jq -e --arg v "$version" '.ready and ((.database.build | split(" ")[0]) == $v)'
     lastdb setup --non-interactive --json </dev/null | jq -e '.ready and .database.action == "reused"'
     # This public app is a fixture. The customer supplies their chosen ID.
