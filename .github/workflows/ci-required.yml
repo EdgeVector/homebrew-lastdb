@@ -29,7 +29,7 @@ jobs:
 
   formula-style:
     name: formula-style
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -39,6 +39,12 @@ jobs:
           for f in Formula/*.rb; do ruby -c "$f"; done
           # Informational: brew style on the formulas. The hard gate is tap-checks.
           brew style Formula/*.rb || echo "::warning::brew style reported offenses (not blocking)"
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.10'
+      - name: Install the candidate formula and verify the running database
+        run: bash .lastgit/qualify-formula.sh
 
   ci-required:
     name: ci-required
