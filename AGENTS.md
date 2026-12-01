@@ -24,3 +24,10 @@ Situation: `no-tests-all-repos-20261009`.
 - Remove test requirements from linters and CI.
 - Keep product build, format, lint, syntax, and deploy checks.
 - This rule supersedes prior test, fixture, and mutation-probe requirements.
+
+## Homebrew promotion
+
+Before promoting a LastDB package, install the proposed formula on a clean hosted
+Apple Silicon Mac. Verify the daemon version and the documented first-use path
+against the signed artifact. This deployment qualification belongs in the
+required promotion check for formula or installer changes.

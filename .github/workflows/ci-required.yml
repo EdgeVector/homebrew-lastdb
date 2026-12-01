@@ -29,16 +29,37 @@ jobs:
 
   formula-style:
     name: formula-style
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: Formula syntax and brew style
         run: |
           set -euo pipefail
           for f in Formula/*.rb; do ruby -c "$f"; done
           # Informational: brew style on the formulas. The hard gate is tap-checks.
           brew style Formula/*.rb || echo "::warning::brew style reported offenses (not blocking)"
+
+      - name: Identify formula or promotion changes
+        id: candidate
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          verify=true
+          if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" && git diff --quiet "$BASE" HEAD -- Formula/lastdb.rb .lastgit/qualify-formula.sh .github/workflows/ci-required.yml; then verify=false; fi
+          echo "verify=$verify" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@v2
+        if: steps.candidate.outputs.verify == 'true'
+        with:
+          bun-version: '1.3.10'
+      - name: Install the candidate formula and verify the running database
+        if: steps.candidate.outputs.verify == 'true'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash .lastgit/qualify-formula.sh
 
   ci-required:
     name: ci-required
