@@ -4,14 +4,14 @@
 class Lastdb < Formula
   desc "LastDB Mini local-first database daemon"
   homepage "https://thelastdb.com"
-  version "0.23.61"
+  version "0.23.62"
   license "Apache-2.0"
 
   on_macos do
     # Apple Silicon only (2026-07-05): the release pipeline no longer builds
     # Intel-mac or Linux tarballs. Re-add a block here if a consumer appears.
-    url "https://github.com/EdgeVector/homebrew-lastdb/releases/download/v0.23.61/lastdb-aarch64-apple-darwin.tar.gz"
-    sha256 "a175f51667c4c8a73cf2ae16ecf99e3c5e837ab284178b6c304dd2cf801e0f89"
+    url "https://github.com/EdgeVector/homebrew-lastdb/releases/download/v0.23.62/lastdb-aarch64-apple-darwin.tar.gz"
+    sha256 "e207e6d2c9c49d8e3170097a394bc2ce0133561bfaea72314d554158f8d65c7f"
   end
 
   conflicts_with "edgevector/folddb/folddb",
@@ -29,7 +29,10 @@ class Lastdb < Formula
   def caveats
     <<~EOS
       Run this once to set LastDB up as a login service:
-           lastdb service install
+           lastdb setup --non-interactive --json
+
+      See compatible apps with lastdb app list. Pick a name from the first column. For example:
+           lastdb setup --app lastsecrets --non-interactive --json
 
       If LastDB already runs through `brew services`, do not stop it. This
       formula has no service block, so run this once instead. It keeps the
