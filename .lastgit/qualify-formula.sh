@@ -3,6 +3,8 @@
 set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && $(uname -m) == arm64 && ! -e "$HOME/.lastdb" ]]
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+exec </dev/null
+started=$SECONDS
 brew tap edgevector/lastdb "$GITHUB_WORKSPACE"
 tap="$(brew --repository edgevector/lastdb)"
 cmp Formula/lastdb.rb "$tap/Formula/lastdb.rb"
@@ -12,6 +14,19 @@ version="$(awk -F'"' '/^  version "/ {print $2}' Formula/lastdb.rb)"
 previous="$(git show "${BASE:-HEAD}:Formula/lastdb.rb" 2>/dev/null || true)"
 if [[ "$previous" == *"lastdb setup --"* ]] || grep -q 'lastdb setup --' Formula/lastdb.rb || lastdb setup --help >/dev/null 2>&1; then
     lastdb setup --non-interactive --json </dev/null | jq -e --arg v "$version" '.ready and ((.database.build | split(" ")[0]) == $v)'
+    (
+        cd "$GITHUB_WORKSPACE/public-guide"
+        source scripts/quickstart-record.sh
+        out="$(mktemp -d "$RUNNER_TEMP/first-record.XXXXXX")"
+        write_first_record
+        read_first_record
+    )
+    elapsed=$((SECONDS - started))
+    echo "Candidate $version returned the exact tutorial and unique records in ${elapsed}s (guide $(git -C public-guide rev-parse --short HEAD))." | tee -a "$GITHUB_STEP_SUMMARY"
+    if (( elapsed > 300 )); then
+        echo "::error::The candidate exceeded the five-minute first-record limit."
+        exit 1
+    fi
     lastdb setup --non-interactive --json </dev/null | jq -e '.ready and .database.action == "reused"'
     # This public app is a fixture. The customer supplies their chosen ID.
     lastdb setup --app lastsecrets --non-interactive --json </dev/null > "$RUNNER_TEMP/app-setup.json"
