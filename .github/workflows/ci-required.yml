@@ -54,7 +54,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: EdgeVector/fold_db_website
-          ref: c6e9a928c29cb92ac4697c3915d7c44bfca9ffd2
+          ref: f95dd734c8bec97248c7001621c51bad2e8bdffc
           path: public-guide
           persist-credentials: false
       - name: Install the candidate formula and verify the running database
@@ -78,7 +78,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: EdgeVector/fold_db_website
-          ref: c6e9a928c29cb92ac4697c3915d7c44bfca9ffd2
+          ref: f95dd734c8bec97248c7001621c51bad2e8bdffc
           path: public-guide
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
@@ -105,9 +105,9 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: EdgeVector/fold_db_website/.github/workflows/dev-operations.yml@c6e9a928c29cb92ac4697c3915d7c44bfca9ffd2
+    uses: EdgeVector/fold_db_website/.github/workflows/dev-operations.yml@f95dd734c8bec97248c7001621c51bad2e8bdffc
     with:
-      guide_sha: c6e9a928c29cb92ac4697c3915d7c44bfca9ffd2
+      guide_sha: f95dd734c8bec97248c7001621c51bad2e8bdffc
 
   ci-required:
     name: ci-required
