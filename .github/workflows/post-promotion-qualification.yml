@@ -164,6 +164,10 @@ jobs:
       contents: read
 
   post-promotion-qualification:
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     if: always() && github.repository == 'EdgeVector/homebrew-lastdb' && github.ref == 'refs/heads/main'
     needs: [identity, public-install, upgrade-rollback, dev-operations]
     runs-on: ubuntu-24.04
@@ -191,3 +195,14 @@ jobs:
             $assets["lastdb-aarch64-apple-darwin.tar.gz"] == ("sha256:"+$a) and
              $assets["lastdb-aarch64-apple-darwin.manifest.json"] == ("sha256:"+$m) and
              $assets["stable.json"] == ("sha256:"+$s))' <<< "$release" >/dev/null
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Match protected candidate CI and count consecutive public releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ needs.identity.outputs.source }}
+        run: |
+          set -euo pipefail
+          python3 .lastgit/qualification_streak.py | tee -a "$GITHUB_STEP_SUMMARY"
