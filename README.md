@@ -99,20 +99,31 @@ and verifies that formula URLs still point at this public tap's release assets.
 
 ### `Formula/lastdb.rb` (and the `folddb.rb` back-compat alias)
 
-Updated automatically on each release of the
-[`EdgeVector/fold`](https://github.com/EdgeVector/fold) monorepo (which
-contains `lastdb_node` and the full desktop app source).
+The [LastDB stable release workflow](https://github.com/EdgeVector/lastdb/actions/workflows/stable-release.yml)
+opens a promotion PR for the smoke-checked, signed Apple Silicon binaries.
+The bundle is a prerelease until the protected formula change merges.
 
-- **Source**: [`EdgeVector/fold`](https://github.com/EdgeVector/fold) workflow [`.github/workflows/release.yml`](https://github.com/EdgeVector/fold/blob/main/.github/workflows/release.yml), job `bump-tap`.
-- **Trigger**: push of a release tag matching `v*` to `fold` (prereleases — tags containing `-`, e.g. `v0.3.0-alpha`, are skipped so they don't overwrite the stable formula; the workflow's `workflow_dispatch` and weekly-smoke runs never reach `bump-tap`).
-- **Assets**: `EdgeVector/fold` is a **private** repo, so its release tarballs aren't publicly fetchable. The release job mirrors the minimal Apple-Silicon tarball (`lastdb-aarch64-apple-darwin.tar.gz` + `SHA256SUMS.txt`) to a **public** release tagged `v${VERSION}` **on this tap repo** — that's what the formula's `url`s point at (`github.com/EdgeVector/homebrew-lastdb/releases/...`). Pointing a formula at the private `fold` release URLs would 404 for end users.
-- **Mechanism**: the workflow regenerates the formula (version + per-platform sha256s), pushes a branch named `auto-bump/v${VERSION}`, opens a GitHub PR titled `bump: lastdb → v${VERSION}`, and lets the `ci-required` check auto-merge it.
-- **Manual cadence**: none. If a tap PR sits open, it's a CI/branch-protection issue on this repo, not a missing release step. Check the [Actions tab on `fold`](https://github.com/EdgeVector/fold/actions/workflows/release.yml) for the failing `bump-tap` job.
-- **Ops CLI floor**: release `v0.22.11` is the first Homebrew Mini release
-  expected to expose `lastdb ops`; `Formula/lastdb.rb`'s `test do` block now
-  asserts the subcommand so future bumps cannot silently regress to a tarball
-  without request-ops telemetry.
-- **Local clones drift**: GitHub `main` moves whenever a formula bump merges. A long-lived local clone will go stale between releases — `git pull` to catch up. End users get fresh formulas via `brew update`; nobody needs to pull this repo to install.
+The required [tap workflow](.github/workflows/ci-required.yml) installs the exact
+candidate from a local tap on macOS 15 and 26. Both must return the sample
+and a unique record in under one minute. It also requires populated upgrade
+and rollback, interrupted setup, writes and upgrade, refusal of the 0.23.62
+layout, the shared notes SDK example, new-Mac restore and sharing on two Macs.
+Cloud operations use generated data on DEV. The grant expiry check covers
+new relay requests. It cannot erase copies a reader already received.
+
+For a failed promotion, leave the previous formula in place. Inspect the first
+failed operation and compare the version and source against the bundle manifest.
+Rerun the complete two-Mac operation together if its handoff fails. Keep
+the workflow and the guide checkouts pinned to the same reviewed website commit
+when refreshing the instructions. Daily website operations also run against
+the current published package and guide.
+
+Withdrawal is rehearsed by restoring the previous formula inside a disposable
+tap and installing it from scratch. A separate dry run checks the signed DEV
+list for the currently published stable version. Neither exercise changes a
+public formula, a signed list or an existing installation. Withdrawing a live
+release requires a separate decision. An installed user's rollback requires
+compatible home formats.
 
 > **Release shape:** since `v0.21.6`, the main formula is intentionally
 > LastDB Mini: no `lastdb_server`, no `folddb_server`, no web UI bundle, and no

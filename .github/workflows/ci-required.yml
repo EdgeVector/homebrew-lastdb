@@ -28,8 +28,12 @@ jobs:
         run: bash .lastgit/ci.sh
 
   formula-style:
-    name: formula-style
-    runs-on: macos-15
+    name: First record on ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-26]
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -43,36 +47,72 @@ jobs:
           # Informational: brew style on the formulas. The hard gate is tap-checks.
           brew style Formula/*.rb || echo "::warning::brew style reported offenses (not blocking)"
 
-      - name: Identify formula or promotion changes
-        id: candidate
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          verify=true
-          if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" && git diff --quiet "$BASE" HEAD -- Formula/lastdb.rb .lastgit/qualify-formula.sh .github/workflows/ci-required.yml; then verify=false; fi
-          echo "verify=$verify" >> "$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@v2
-        if: steps.candidate.outputs.verify == 'true'
         with:
           bun-version: '1.3.10'
       - name: Get the public first-record operation
-        if: steps.candidate.outputs.verify == 'true'
         uses: actions/checkout@v4
         with:
           repository: EdgeVector/fold_db_website
-          ref: main
+          ref: f95dd734c8bec97248c7001621c51bad2e8bdffc
           path: public-guide
           persist-credentials: false
       - name: Install the candidate formula and verify the running database
-        if: steps.candidate.outputs.verify == 'true'
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: bash .lastgit/qualify-formula.sh
 
+  upgrade:
+    if: github.event_name != 'push'
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [upgrade, interrupted, interim, withdrawal]
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: EdgeVector/fold_db_website
+          ref: f95dd734c8bec97248c7001621c51bad2e8bdffc
+          path: public-guide
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.10'
+      - name: Revert the formula only inside this disposable tap and install from scratch
+        if: matrix.scenario == 'withdrawal'
+        run: bash .lastgit/rehearse-withdrawal.sh
+      - name: Upgrade and roll back the populated home
+        if: matrix.scenario != 'withdrawal'
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+          GH_TOKEN: ${{ github.token }}
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          set -euo pipefail
+          brew tap edgevector/lastdb "$GITHUB_WORKSPACE"
+          cmp Formula/lastdb.rb "$(brew --repository edgevector/lastdb)/Formula/lastdb.rb"
+          cd public-guide
+          bash scripts/stable-upgrade.sh
+
+  dev:
+    if: github.event_name != 'push'
+    permissions:
+      contents: read
+      actions: read
+    uses: EdgeVector/fold_db_website/.github/workflows/dev-operations.yml@f95dd734c8bec97248c7001621c51bad2e8bdffc
+    with:
+      guide_sha: f95dd734c8bec97248c7001621c51bad2e8bdffc
+
   ci-required:
     name: ci-required
     if: always()
-    needs: [tap-checks, formula-style]
+    needs: [tap-checks, formula-style, upgrade, dev]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every needed job to succeed
@@ -80,4 +120,7 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           echo "$RESULTS"
-          echo "$RESULTS" | jq -e 'to_entries | all(.value.result == "success")' >/dev/null
+          echo "$RESULTS" | jq -e --arg event "$GITHUB_EVENT_NAME" '
+            (.["tap-checks"].result == "success" and .["formula-style"].result == "success") and
+            ((if $event == "push" then "skipped" else "success" end) as $expected |
+              .upgrade.result == $expected and .dev.result == $expected)' >/dev/null

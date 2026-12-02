@@ -22,9 +22,9 @@ if [[ "$previous" == *"lastdb setup --"* ]] || grep -q 'lastdb setup --' Formula
         read_first_record
     )
     elapsed=$((SECONDS - started))
-    echo "Candidate $version returned the exact tutorial and unique records in ${elapsed}s (guide $(git -C public-guide rev-parse --short HEAD))." | tee -a "$GITHUB_STEP_SUMMARY"
-    if (( elapsed > 300 )); then
-        echo "::error::The candidate exceeded the five-minute first-record limit."
+    echo "Candidate $version returned the exact tutorial and unique records in ${elapsed}s (target under 60s, guide $(git -C public-guide rev-parse --short HEAD))." | tee -a "$GITHUB_STEP_SUMMARY"
+    if (( elapsed >= 60 )); then
+        echo "::error::The candidate took ${elapsed}s to return the first record. It must finish in under one minute."
         exit 1
     fi
     lastdb setup --non-interactive --json </dev/null | jq -e '.ready and .database.action == "reused"'
