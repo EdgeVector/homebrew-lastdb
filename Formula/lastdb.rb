@@ -8,9 +8,9 @@ class Lastdb < Formula
   # only aarch64-apple-darwin. Keep url/sha256 at the top level so `brew tap`
   # and `brew info` load cleanly on every platform, while `depends_on` refuses
   # Intel Macs and Linux with Homebrew's native architecture/OS errors.
-  url "https://github.com/EdgeVector/homebrew-lastdb/releases/download/v0.23.74/lastdb-aarch64-apple-darwin.tar.gz"
-  version "0.23.74"
-  sha256 "85975cc067d2f12e2442942ed5559ae9f195796a328df49a212cd5de518e7adb"
+  url "https://github.com/EdgeVector/homebrew-lastdb/releases/download/v0.23.75/lastdb-aarch64-apple-darwin.tar.gz"
+  version "0.23.75"
+  sha256 "0b29fe5fdc7e01ea33b441c7082cb340889d4387efb7c84b424c13710c78f7d4"
   license "Apache-2.0"
 
   depends_on arch: :arm64
