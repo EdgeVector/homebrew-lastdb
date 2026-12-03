@@ -3,15 +3,17 @@
 class Folddb < Formula
   desc "LastDB Mini local-first database daemon (renamed to lastdb)"
   homepage "https://thelastdb.com"
-  version "0.23.73"
+  # Apple Silicon macOS only (Tom, 2026-11-29): the release pipeline builds
+  # only aarch64-apple-darwin. Keep url/sha256 at the top level so `brew tap`
+  # and `brew info` load cleanly on every platform, while `depends_on` refuses
+  # Intel Macs and Linux with Homebrew's native architecture/OS errors.
+  url "https://github.com/EdgeVector/homebrew-lastdb/releases/download/v0.23.74/lastdb-aarch64-apple-darwin.tar.gz"
+  version "0.23.74"
+  sha256 "85975cc067d2f12e2442942ed5559ae9f195796a328df49a212cd5de518e7adb"
   license "Apache-2.0"
 
-  on_macos do
-    # Apple Silicon only (2026-07-05): the release pipeline no longer builds
-    # Intel-mac or Linux tarballs. Re-add a block here if a consumer appears.
-    url "https://github.com/EdgeVector/homebrew-lastdb/releases/download/v0.23.73/lastdb-aarch64-apple-darwin.tar.gz"
-    sha256 "f7f1ae87003656d2c16372e15201e332f525024a8f193f7724700194caf4fc4a"
-  end
+  depends_on arch: :arm64
+  depends_on :macos
 
   conflicts_with "edgevector/lastdb/lastdb",
                  because: "both formulas install lastdb, lastdbd, and the folddb compatibility command"
