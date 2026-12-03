@@ -33,8 +33,8 @@ jobs:
         run: |
           set -euo pipefail
           version="$(sed -nE 's/^  version "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p' Formula/lastdb.rb)"
-          archive="$(sed -nE 's/^    sha256 "([a-f0-9]{64})"$/\1/p' Formula/lastdb.rb)"
-          url="$(sed -nE 's/^    url "([^"]+)"$/\1/p' Formula/lastdb.rb)"
+          archive="$(sed -nE 's/^  sha256 "([a-f0-9]{64})"$/\1/p' Formula/lastdb.rb)"
+          url="$(sed -nE 's/^  url "([^"]+)"$/\1/p' Formula/lastdb.rb)"
           formula="$(git rev-parse HEAD:Formula/lastdb.rb)"
           [[ -n "$version" && -n "$archive" ]]
           tag="v$version"
