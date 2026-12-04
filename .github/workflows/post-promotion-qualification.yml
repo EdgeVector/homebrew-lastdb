@@ -84,7 +84,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: EdgeVector/fold_db_website
-          ref: b88c50843c6d707b4143f76aa40c3dde3bd810ce
+          ref: 2c416c161ae77679df9465440e8e03ffc08b74a9
           path: website
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
@@ -130,7 +130,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: EdgeVector/fold_db_website
-          ref: b88c50843c6d707b4143f76aa40c3dde3bd810ce
+          ref: 2c416c161ae77679df9465440e8e03ffc08b74a9
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
@@ -156,9 +156,9 @@ jobs:
 
   dev-operations:
     needs: identity
-    uses: EdgeVector/fold_db_website/.github/workflows/dev-operations.yml@b88c50843c6d707b4143f76aa40c3dde3bd810ce
+    uses: EdgeVector/fold_db_website/.github/workflows/dev-operations.yml@2c416c161ae77679df9465440e8e03ffc08b74a9
     with:
-      guide_sha: b88c50843c6d707b4143f76aa40c3dde3bd810ce
+      guide_sha: 2c416c161ae77679df9465440e8e03ffc08b74a9
     permissions:
       actions: read
       contents: read
