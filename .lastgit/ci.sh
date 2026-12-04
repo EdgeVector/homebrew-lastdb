@@ -24,7 +24,7 @@ grep -R "lastdb-aarch64-apple-darwin.tar.gz" Formula/lastdb.rb Formula/folddb.rb
 echo "== shared website workflow pins =="
 workflow=.github/workflows/ci-required.yml
 guide_pin=2c416c161ae77679df9465440e8e03ffc08b74a9
-qualification_pin=9d90af6a403f347780b9fb2541cd760f797efd47
+qualification_pin=3ebef14223d9ec9c56897834dff3c364a92e124d
 test "$(grep -Fc "ref: $guide_pin" "$workflow")" -eq 2
 grep -Fq "uses: EdgeVector/fold_db_website/.github/workflows/dev-qualification.yml@$qualification_pin" "$workflow"
 test "$(grep -Fc "guide_sha: $qualification_pin" "$workflow")" -eq 1
