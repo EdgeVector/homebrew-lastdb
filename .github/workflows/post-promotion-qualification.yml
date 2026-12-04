@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   identity:
@@ -39,13 +39,8 @@ jobs:
           [[ -n "$version" && -n "$archive" ]]
           tag="v$version"
           [[ "$url" == "https://github.com/EdgeVector/homebrew-lastdb/releases/download/$tag/lastdb-aarch64-apple-darwin.tar.gz" ]]
-          release=
-          for ((attempt=0; attempt<30; attempt++)); do
-            release="$(gh api "repos/EdgeVector/homebrew-lastdb/releases/tags/$tag" 2>/dev/null || true)"
-            if [[ -n "$release" ]] && jq -e '.draft == false and .prerelease == false' <<< "$release" >/dev/null; then break; fi
-            sleep 20
-          done
-          jq -e '.draft == false and .prerelease == false' <<< "$release" >/dev/null
+          release="$(gh api "repos/EdgeVector/homebrew-lastdb/releases/tags/$tag")"
+          jq -e '.draft == false' <<< "$release" >/dev/null
           out="$RUNNER_TEMP/release"; mkdir -p "$out"
           gh release download "$tag" -R EdgeVector/homebrew-lastdb \
             -p 'lastdb-aarch64-apple-darwin.manifest.json' -p stable.json -D "$out"
@@ -66,6 +61,11 @@ jobs:
             ($assets["lastdb-aarch64-apple-darwin.tar.gz"] == ("sha256:"+$a) and
              $assets["lastdb-aarch64-apple-darwin.manifest.json"] == ("sha256:"+$m) and
              $assets["stable.json"] == ("sha256:"+$s))' <<< "$release" >/dev/null
+          if jq -e '.prerelease' <<< "$release" >/dev/null; then
+            gh release edit "$tag" -R EdgeVector/homebrew-lastdb --prerelease=false
+            release="$(gh api "repos/EdgeVector/homebrew-lastdb/releases/tags/$tag")"
+          fi
+          jq -e '.draft == false and .prerelease == false' <<< "$release" >/dev/null
           {
             echo "version=$version"
             echo "source=$source"
