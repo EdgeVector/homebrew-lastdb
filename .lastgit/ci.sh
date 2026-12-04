@@ -23,12 +23,12 @@ grep -R "lastdb-aarch64-apple-darwin.tar.gz" Formula/lastdb.rb Formula/folddb.rb
 
 echo "== shared website guide pin =="
 workflow=.github/workflows/ci-required.yml
-guide_pin=7a132ab775e11fb10292462e4292b5b781fcd338
+guide_pin=73faff24116399eadac95afbed0a0a952fb87f06
 test "$(grep -Fc "ref: $guide_pin" "$workflow")" -eq 2
 grep -Fq "uses: EdgeVector/fold_db_website/.github/workflows/dev-operations.yml@$guide_pin" "$workflow"
 grep -Fq "guide_sha: $guide_pin" "$workflow"
 if grep -E '^[[:space:]]*ref: [0-9a-f]{40}$|^[[:space:]]*uses: EdgeVector/fold_db_website/.github/workflows/dev-operations.yml@[0-9a-f]{40}$|^[[:space:]]*guide_sha: [0-9a-f]{40}$' "$workflow" | grep -vF "$guide_pin" >/dev/null; then
-  echo "workflow guide refs must all use the merged website #347 commit $guide_pin" >&2
+  echo "workflow guide refs must all use the merged website #354 commit $guide_pin" >&2
   exit 1
 fi
 
