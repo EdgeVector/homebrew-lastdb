@@ -105,9 +105,9 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: EdgeVector/fold_db_website/.github/workflows/dev-operations.yml@2c416c161ae77679df9465440e8e03ffc08b74a9
+    uses: EdgeVector/fold_db_website/.github/workflows/dev-qualification.yml@fcf199ea2f44ac4bccdc546d791e465d42059db4
     with:
-      guide_sha: 2c416c161ae77679df9465440e8e03ffc08b74a9
+      guide_sha: fcf199ea2f44ac4bccdc546d791e465d42059db4
 
   ci-required:
     name: ci-required
