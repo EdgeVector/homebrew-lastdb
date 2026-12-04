@@ -156,9 +156,9 @@ jobs:
 
   dev-operations:
     needs: identity
-    uses: EdgeVector/fold_db_website/.github/workflows/dev-qualification.yml@9d90af6a403f347780b9fb2541cd760f797efd47
+    uses: EdgeVector/fold_db_website/.github/workflows/dev-qualification.yml@3ebef14223d9ec9c56897834dff3c364a92e124d
     with:
-      guide_sha: 9d90af6a403f347780b9fb2541cd760f797efd47
+      guide_sha: 3ebef14223d9ec9c56897834dff3c364a92e124d
     permissions:
       actions: read
       contents: read
