@@ -28,8 +28,7 @@ qualification_pin=9d90af6a403f347780b9fb2541cd760f797efd47
 test "$(grep -Fc "ref: $guide_pin" "$workflow")" -eq 2
 grep -Fq "uses: EdgeVector/fold_db_website/.github/workflows/dev-qualification.yml@$qualification_pin" "$workflow"
 test "$(grep -Fc "guide_sha: $qualification_pin" "$workflow")" -eq 1
-if grep -E '^[[:space:]]*ref: [0-9a-f]{40}$|^[[:space:]]*uses: EdgeVector/fold_db_website/.github/workflows/[^@]+@[0-9a-f]{40}$|^[[:space:]]*guide_sha: [0-9a-f]{40}
- "$workflow" | grep -Ev "$guide_pin|$qualification_pin" >/dev/null; then
+if grep -E "ref: [0-9a-f]{40}|uses: EdgeVector/fold_db_website/.+@[0-9a-f]{40}|guide_sha: [0-9a-f]{40}" "$workflow" | grep -Ev "$guide_pin|$qualification_pin" >/dev/null; then
   echo "workflow contains an unexpected website workflow pin" >&2
   exit 1
 fi
