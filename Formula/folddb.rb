@@ -2,14 +2,14 @@
 # (2026-06-20); new installs should use `brew install edgevector/lastdb/lastdb`.
 class Folddb < Formula
   desc "LastDB Mini local-first database daemon (renamed to lastdb)"
-  homepage "https://thelastdb.com"
+  homepage "https://lastdb.io"
   # Apple Silicon macOS only (Tom, 2026-11-29): the release pipeline builds
   # only aarch64-apple-darwin. Keep url/sha256 at the top level so `brew tap`
   # and `brew info` load cleanly on every platform, while `depends_on` refuses
   # Intel Macs and Linux with Homebrew's native architecture/OS errors.
-  url "https://github.com/EdgeVector/homebrew-lastdb/releases/download/v0.23.82/lastdb-aarch64-apple-darwin.tar.gz"
-  version "0.23.82"
-  sha256 "c46f39368d61b021901026a690f6448b22387dbfe29fd1ab30045d173535325c"
+  url "https://github.com/EdgeVector/homebrew-lastdb/releases/download/v0.23.83/lastdb-aarch64-apple-darwin.tar.gz"
+  version "0.23.83"
+  sha256 "ed3f6e84a26f3113aa724f9ec2bd4b65dfa49713fdc5f80795b4f108de252f24"
   license "Apache-2.0"
 
   depends_on arch: :arm64
