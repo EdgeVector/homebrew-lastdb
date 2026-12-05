@@ -10,8 +10,8 @@ POST = "post-promotion-qualification.yml"
 REQUIRED = {
     "ci-required", "tap-checks", "First record on macos-15", "First record on macos-26",
     "upgrade (interim)", "upgrade (interrupted)", "upgrade (withdrawal)", "upgrade (upgrade)",
-    "dev / qualify", "dev / local", "dev / two-macs / participant (recipient)",
-    "dev / two-macs / participant (publisher)",
+    "dev / synthetic", "dev / local", "dev / two-mac-synthetic / participant (recipient)",
+    "dev / two-mac-synthetic / participant (publisher)",
 }
 
 
