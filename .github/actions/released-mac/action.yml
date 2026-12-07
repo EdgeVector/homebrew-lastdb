@@ -1,0 +1,64 @@
+name: Install the released Mac pair
+description: Verify the installed binaries and check out their matching operations
+inputs:
+  token:
+    description: Read public release metadata
+    required: true
+outputs:
+  sha:
+    description: LastDB source revision
+    value: ${{ steps.release.outputs.sha }}
+  version:
+    description: Homebrew package version
+    value: ${{ steps.release.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - name: Use the tap revision under qualification
+      if: github.repository == 'EdgeVector/homebrew-lastdb'
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.sha }}
+        path: tap
+        persist-credentials: false
+    - name: Install the selected package and identify its exact source
+      id: release
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        HOMEBREW_NO_AUTO_UPDATE: '1'
+      shell: bash
+      run: |
+        set -euo pipefail
+        [[ "$(uname -m)" == arm64 && ! -e "$HOME/.lastdb" ]]
+        if [[ "$GITHUB_REPOSITORY" == EdgeVector/homebrew-lastdb ]]; then
+          brew tap edgevector/lastdb "$GITHUB_WORKSPACE/tap"
+          cmp tap/Formula/lastdb.rb "$(brew --repository edgevector/lastdb)/Formula/lastdb.rb"
+        fi
+        brew install edgevector/lastdb/lastdb
+        version="$(brew list --versions lastdb | awk '{print $2}')"
+        name=lastdb-aarch64-apple-darwin.manifest.json
+        gh release download "v$version" --repo EdgeVector/homebrew-lastdb -p "$name" -D "$RUNNER_TEMP"
+        file="$RUNNER_TEMP/$name"
+        sha="$(jq -er --arg v "$version" 'select(.version == $v) | .source_git_oid | select(test("^[a-f0-9]{40}$"))' "$file")"
+        for bin in lastdb lastdbd; do
+          expected="$(jq -er --arg name "$bin" '.binaries[] | select(.name == $name) | .sha256' "$file")"
+          actual="$(shasum -a 256 "$(brew --prefix lastdb)/bin/$bin" | cut -d' ' -f1)"
+          [[ "$expected" == "$actual" ]]
+        done
+        printf 'sha=%s\nversion=%s\n' "$sha" "$version" >> "$GITHUB_OUTPUT"
+    - uses: actions/checkout@v4
+      with:
+        repository: EdgeVector/lastdb
+        ref: main
+        fetch-depth: 0
+        path: engine
+        persist-credentials: false
+    - name: Select the release from trusted LastDB main history
+      shell: bash
+      working-directory: engine
+      env:
+        RELEASE_SHA: ${{ steps.release.outputs.sha }}
+      run: |
+        set -euo pipefail
+        git merge-base --is-ancestor "$RELEASE_SHA" HEAD
+        git checkout --detach "$RELEASE_SHA"

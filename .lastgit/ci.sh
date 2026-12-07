@@ -4,11 +4,17 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 echo "== shell syntax =="
-for f in .lastgit/*.sh; do
+for f in .lastgit/*.sh public-guide/scripts/*.sh; do
   [ -e "$f" ] || continue
   echo "bash -n $f"
   bash -n "$f"
 done
+
+echo "== python syntax =="
+python3 -c 'import ast, pathlib, sys
+for p in sorted([*pathlib.Path(".lastgit").glob("*.py"), *pathlib.Path("public-guide/scripts").glob("*.py")]):
+    print(f"ast.parse {p}")
+    ast.parse(p.read_text(encoding="utf-8"), filename=str(p))'
 
 echo "== formula syntax =="
 for f in Formula/*.rb; do
@@ -21,19 +27,50 @@ echo "== public tap asset invariants =="
 grep -R "github.com/EdgeVector/homebrew-lastdb/releases" Formula >/dev/null
 grep -R "lastdb-aarch64-apple-darwin.tar.gz" Formula/lastdb.rb Formula/folddb.rb >/dev/null
 
-echo "== shared website workflow pins =="
-workflow=.github/workflows/ci-required.yml
-guide_pin=2c416c161ae77679df9465440e8e03ffc08b74a9
-qualification_pin=fcf199ea2f44ac4bccdc546d791e465d42059db4
-test "$(grep -Fc "ref: $guide_pin" "$workflow")" -eq 2
-grep -Fq "uses: EdgeVector/fold_db_website/.github/workflows/dev-qualification.yml@$qualification_pin" "$workflow"
-test "$(grep -Fc "guide_sha: $qualification_pin" "$workflow")" -eq 1
-if grep -E "ref: [0-9a-f]{40}|uses: EdgeVector/fold_db_website/.+@[0-9a-f]{40}|guide_sha: [0-9a-f]{40}" "$workflow" | grep -Ev "$guide_pin|$qualification_pin" >/dev/null; then
-  echo "workflow contains an unexpected website workflow pin" >&2
+echo "== self-contained qualification workflows and guide =="
+if grep -rn --exclude=README.md --exclude=ci.sh "fold_db_website" .github .lastgit public-guide >/dev/null; then
+  echo "qualification workflows and scripts must not depend on EdgeVector/fold_db_website" >&2
   exit 1
 fi
+
+workflow=.github/workflows/ci-required.yml
 promotion=.github/workflows/post-promotion-qualification.yml
-grep -Fq "uses: EdgeVector/fold_db_website/.github/workflows/dev-qualification.yml@$qualification_pin" "$promotion"
-grep -Fq "guide_sha: $qualification_pin" "$promotion"
+grep -Fq "uses: ./.github/workflows/dev-qualification.yml" "$workflow"
+grep -Fq "uses: ./.github/workflows/dev-qualification.yml" "$promotion"
+grep -Fq "uses: ./.github/workflows/two-mac-synthetic.yml" .github/workflows/dev-qualification.yml
+grep -Fq "uses: ./.github/actions/released-mac" .github/workflows/dev-qualification.yml
+grep -Fq "uses: ./.github/actions/released-mac" .github/workflows/two-mac-synthetic.yml
+
+for required in \
+  .github/actions/released-mac/action.yml \
+  .github/workflows/dev-qualification.yml \
+  .github/workflows/two-mac-synthetic.yml \
+  public-guide/package.json \
+  public-guide/src/content/apiExamples.js \
+  public-guide/src/content/operations.js \
+  public-guide/scripts/quickstart-record.sh \
+  public-guide/scripts/stable-upgrade.sh \
+  public-guide/scripts/install-proof.sh \
+  public-guide/scripts/verify-live-quickstart.py \
+  public-guide/scripts/interrupted-mac.py \
+  public-guide/scripts/released-synthetic-relay.py \
+  public-guide/scripts/two-mac-synthetic.py \
+  public-guide/scripts/dev-mac-handoff.sh \
+  public-guide/public/examples/shared-notes.mjs
+do
+  test -f "$required"
+done
+
+if command -v node >/dev/null 2>&1; then
+  (
+    cd public-guide
+    node --input-type=module -e '
+      import * as api from "./src/content/apiExamples.js";
+      import { QUICKSTART, OPERATION_COMMANDS } from "./src/content/operations.js";
+      if (!api.SCHEMA_DECLARE || !api.WRITE_CREATE || !api.READ_ONE || !api.CLI_READ_ONE) process.exit(1);
+      if (!QUICKSTART.install || !QUICKSTART.app || !OPERATION_COMMANDS.stopFreshServices) process.exit(1);
+    '
+  )
+fi
 
 echo "lastgit ci gate PASSED"
