@@ -113,10 +113,10 @@ new relay requests. It cannot erase copies a reader already received.
 
 For a failed promotion, leave the previous formula in place. Inspect the first
 failed operation and compare the version and source against the bundle manifest.
-Rerun the complete two-Mac operation together if its handoff fails. Keep
-the workflow and the guide checkouts pinned to the same reviewed website commit
-when refreshing the instructions. Daily website operations also run against
-the current published package and guide.
+Rerun the complete two-Mac operation together if its handoff fails. Qualification
+scripts and reusable workflows are vendored in `public-guide/` and `.github/`
+so this public tap does not depend on external repository checkouts. Daily
+website operations also run against the current published package and guide.
 
 Withdrawal is rehearsed by restoring the previous formula inside a disposable
 tap and installing it from scratch. A separate dry run checks the signed DEV

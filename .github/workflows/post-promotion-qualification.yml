@@ -83,9 +83,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          repository: EdgeVector/fold_db_website
-          ref: 2c416c161ae77679df9465440e8e03ffc08b74a9
-          path: website
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
@@ -100,7 +98,7 @@ jobs:
           MANIFEST: ${{ needs.identity.outputs.manifest }}
           CHECK_PUBLIC_SITE: 'true'
           WAIT_FOR_PUBLICATION: 'true'
-        working-directory: website
+        working-directory: public-guide
         run: |
           set -euo pipefail
           formula="$(gh api 'repos/EdgeVector/homebrew-lastdb/contents/Formula/lastdb.rb?ref=main')"
@@ -129,14 +127,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          repository: EdgeVector/fold_db_website
-          ref: 2c416c161ae77679df9465440e8e03ffc08b74a9
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
           ref: ${{ github.sha }}
           fetch-depth: 0
-          path: tap
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
@@ -149,16 +141,15 @@ jobs:
           HOMEBREW_NO_INSTALL_CLEANUP: '1'
         run: |
           set -euo pipefail
-          [[ "$(git -C tap rev-parse HEAD:Formula/lastdb.rb)" == "$FORMULA" ]]
-          brew tap edgevector/lastdb "$GITHUB_WORKSPACE/tap"
-          cmp tap/Formula/lastdb.rb "$(brew --repository edgevector/lastdb)/Formula/lastdb.rb"
+          [[ "$(git rev-parse HEAD:Formula/lastdb.rb)" == "$FORMULA" ]]
+          brew tap edgevector/lastdb "$GITHUB_WORKSPACE"
+          cmp Formula/lastdb.rb "$(brew --repository edgevector/lastdb)/Formula/lastdb.rb"
+          cd public-guide
           SCENARIO=upgrade bash scripts/stable-upgrade.sh
 
   dev-operations:
     needs: identity
-    uses: EdgeVector/fold_db_website/.github/workflows/dev-qualification.yml@fcf199ea2f44ac4bccdc546d791e465d42059db4
-    with:
-      guide_sha: fcf199ea2f44ac4bccdc546d791e465d42059db4
+    uses: ./.github/workflows/dev-qualification.yml
     permissions:
       actions: read
       contents: read

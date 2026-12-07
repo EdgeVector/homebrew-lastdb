@@ -1,0 +1,79 @@
+name: Released Mac synthetic qualification
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  synthetic:
+    runs-on: macos-15
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/released-mac
+        id: release
+        with:
+          token: ${{ github.token }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the release-matched synthetic relay
+        working-directory: engine
+        run: |
+          python -m pip install cryptography
+          cargo build --locked -p reference_relay --bin reference_relay --bin entry_audit
+      - name: Run released binaries against bounded synthetic relay
+        env:
+          RELEASE_SHA: ${{ steps.release.outputs.sha }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d "$RUNNER_TEMP/released-synthetic.XXXXXX")"
+          python3 public-guide/scripts/released-synthetic-relay.py "$GITHUB_WORKSPACE/engine" "$(brew --prefix lastdb)" "$root"
+
+  local:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/released-mac
+        with:
+          token: ${{ github.token }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.10'
+      - name: Interrupt setup and writes on a fresh Mac
+        run: |
+          set -euo pipefail
+          cd public-guide
+          python3 scripts/interrupted-mac.py setup
+          source scripts/quickstart-record.sh
+          out="$(mktemp -d "$RUNNER_TEMP/notes.XXXXXX")"
+          write_first_record
+          python3 scripts/interrupted-mac.py crash
+          read_first_record
+      - name: Run the public shared notes example with the released SDK
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d /private/tmp/notes.XXXXXX)"
+          cp public-guide/public/examples/shared-notes.mjs "$dir/"
+          cd "$dir"
+          npm init -y
+          npm install https://github.com/EdgeVector/lastdb/releases/download/sdk-v0.25.0/lastdb-app-sdk-0.25.0.tgz
+          node shared-notes.mjs
+
+  two-mac-synthetic:
+    uses: ./.github/workflows/two-mac-synthetic.yml
+    permissions:
+      actions: read
+      contents: read

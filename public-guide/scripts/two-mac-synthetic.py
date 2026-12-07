@@ -1,0 +1,219 @@
+"""Two hosted Macs exchange bounded synthetic relay snapshots through Actions artifacts."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tarfile
+import time
+from types import SimpleNamespace
+
+PAIR_PORT = 42137
+MAX_ARCHIVE_BYTES = 8 * 1024 * 1024
+MAX_STATE_BYTES = 16 * 1024 * 1024
+
+
+def atomic_json(path, value):
+    path = Path(path)
+    temp = path.with_suffix(path.suffix + ".tmp")
+    temp.write_text(json.dumps(value), encoding="utf-8")
+    temp.replace(path)
+
+
+def wait_file(path, label, timeout=600):
+    path, deadline = Path(path), time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if path.is_file():
+            return path
+        time.sleep(2)
+    raise TimeoutError(f"timed out waiting for {label}")
+
+
+def age(arguments, data):
+    return subprocess.run(["age", *arguments], input=data, capture_output=True,
+                          check=True, timeout=30).stdout
+
+
+def configure_relay(binary, root):
+    from personal_proof_nodes import Relay
+    relay = Relay(binary, root)
+    relay.port = PAIR_PORT
+    relay.url = f"http://127.0.0.1:{PAIR_PORT}"
+    return relay
+
+
+def stop(relay):
+    relay.stop()
+
+
+def pack_snapshot(relay, archive):
+    relay.stop()
+    try:
+        with tarfile.open(archive, "w:gz") as bundle:
+            bundle.add(relay.data, arcname="relay-data")
+        if archive.stat().st_size > MAX_ARCHIVE_BYTES:
+            raise RuntimeError("synthetic relay snapshot exceeded the 8 MiB artifact limit")
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        archive.with_suffix(archive.suffix + ".sha256").write_text(digest + "\n", encoding="ascii")
+    finally:
+        relay.start()
+
+
+def import_snapshot(relay, archive):
+    archive = Path(archive)
+    checksum = archive.with_suffix(archive.suffix + ".sha256")
+    expected = checksum.read_text(encoding="ascii").strip()
+    actual = hashlib.sha256(archive.read_bytes()).hexdigest()
+    if len(expected) != 64 or actual != expected:
+        raise RuntimeError("synthetic relay snapshot checksum mismatch")
+    if archive.stat().st_size > MAX_ARCHIVE_BYTES:
+        raise RuntimeError("synthetic relay snapshot exceeded the 8 MiB artifact limit")
+    with tarfile.open(archive, "r:gz") as bundle:
+        members = bundle.getmembers()
+        total = sum(member.size for member in members if member.isfile())
+        if total > MAX_STATE_BYTES:
+            raise RuntimeError("synthetic relay state exceeded the 16 MiB unpacked limit")
+        for member in members:
+            if (member.name != "relay-data" and not member.name.startswith("relay-data/")) or member.issym() or member.islnk():
+                raise RuntimeError("synthetic relay snapshot contains an unsafe path or link")
+            target = (relay.data.parent / member.name).resolve()
+            if relay.data.parent.resolve() not in target.parents:
+                raise RuntimeError("synthetic relay snapshot escaped its temporary root")
+        if relay.data.exists():
+            shutil.rmtree(relay.data)
+        bundle.extractall(relay.data.parent, filter="data")
+
+
+def download_handoff(root, filename):
+    path = wait_file(Path(root) / filename, filename)
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def main():
+    role = sys.argv[1]
+    root, prefix, version, revision, binary = Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], sys.argv[5], Path(sys.argv[6])
+    root, prefix, binary = root.resolve(), prefix.resolve(), binary.resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    engine = Path(os.environ["GITHUB_WORKSPACE"]) / "engine"
+    sys.path[:0] = [str(engine / "scripts" / "operations"), str(engine / "scripts")]
+    import shared_database_proof as shared
+    import v1_records as v1
+    from shared_proof_relay import node_hex, relay_post, signer, stream_head
+
+    args = SimpleNamespace(cli=prefix / "bin/lastdb", daemon=prefix / "bin/lastdbd",
+                           revision=revision, relay_url=f"http://127.0.0.1:{PAIR_PORT}")
+    relay_root = root / "local-relay"
+    relay_root.mkdir()
+    relay = configure_relay(binary, relay_root)
+    peer = None
+
+    def current():
+        try:
+            row = peer.row("sample")
+        except (FileNotFoundError, ConnectionError):
+            return None
+        return hashlib.sha256(row["record"]["note"].encode()).hexdigest() if row else None
+
+    try:
+        if role == "publisher":
+            relay.start()
+            peer = shared.Member("publisher", args, root)
+            peer.node.version_marker = version
+            peer.start()
+            contact = download_handoff(root, "contact.json")
+            if contact["version"] != version:
+                raise RuntimeError("Homebrew version changed between the two runners")
+            peer.db = peer.act(action="create", name="synthetic-two-mac")["database"]["id"]
+            schema = shared.definition(shared.SCHEMA, "Hash", ["id", "note"])
+            schema.pop("source", None)
+            peer.act(action="declare_schema", database=peer.db, schema=schema)
+            first, second = os.urandom(32).hex(), os.urandom(32).hex()
+            item = v1.create_item(shared.SCHEMA, {"hash": "sample"},
+                                  {"id": "sample", "note": first}, database=peer.db)
+            status, reply = peer.post("/v1/write", {"mutations": [item]})
+            shared.require(status == 200 and reply.get("written") == 1, "publisher sample write failed")
+            expires = int(time.time() * 1000) + 900_000
+            peer.act(action="grant", database=peer.db, grantee=contact["key"], role="read",
+                     until_ms=expires)
+            link = peer.act(action="share_link", database=peer.db)["link"]
+            own_device = signer(peer, peer.db).device_id()
+            envelope = json.dumps({
+                "link": link, "db": peer.db, "publisher": node_hex(peer),
+                "device": own_device, "expires": expires,
+                "initial": hashlib.sha256(first.encode()).hexdigest(),
+                "final": hashlib.sha256(second.encode()).hexdigest(),
+            }).encode()
+            (root / "invite.age").write_bytes(age(["-r", contact["address"]], envelope))
+            shared.wait("publisher's first relay entry",
+                        lambda: stream_head(relay, peer, peer.db) > 0)
+            pack_snapshot(relay, root / "relay-initial.tar.gz")
+
+            wait_file(root / "offline.json", "recipient offline acknowledgement")
+            previous = stream_head(relay, peer, peer.db)
+            row = peer.row("sample")
+            edited = v1.replace_item(shared.SCHEMA, {"hash": "sample"},
+                                     {"id": "sample", "note": second}, row["revision"], database=peer.db)
+            status, reply = peer.post("/v1/write", {"mutations": [edited]})
+            shared.require(status == 200 and reply.get("written") == 1, "publisher edit failed")
+            shared.wait("publisher's later relay entry",
+                        lambda: stream_head(relay, peer, peer.db) > previous)
+            shared.wait("publisher's final local value",
+                        lambda: current() == hashlib.sha256(second.encode()).hexdigest())
+            pack_snapshot(relay, root / "relay-latest.tar.gz")
+            atomic_json(root / "committed.json", {"committed": True})
+            wait_file(root / "recipient-done.json", "recipient final catch-up acknowledgement")
+            print("Two physical Macs exchanged initial and updated encrypted relay snapshots.", flush=True)
+
+        elif role == "recipient":
+            private_key = root / "transport-key"
+            subprocess.run(["age-keygen", "-o", str(private_key)], check=True,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            address = subprocess.check_output(["age-keygen", "-y", str(private_key)], text=True).strip()
+            relay.start()
+            peer = shared.Member("recipient", args, root)
+            peer.node.version_marker = version
+            peer.start()
+            atomic_json(root / "contact.json", {"key": peer.key, "address": address, "version": version})
+            wait_file(root / "invite.age", "encrypted invitation")
+            envelope = json.loads(age(["-d", "-i", str(private_key)], (root / "invite.age").read_bytes()))
+            wait_file(root / "relay-initial.tar.gz", "initial synthetic relay state")
+            wait_file(root / "relay-initial.tar.gz.sha256", "initial relay checksum")
+            relay.stop()
+            import_snapshot(relay, root / "relay-initial.tar.gz")
+            relay.start()
+            peer.db = envelope["db"]
+            accepted = peer.act(action="accept", link=envelope["link"])["database"]["id"]
+            shared.require(accepted == peer.db, "invite opened a different synthetic database")
+            shared.wait("first record on recipient Mac", lambda: current() == envelope["initial"])
+            status, _ = relay_post(relay, signer(peer, peer.db), peer.db, node_hex(peer),
+                                   "/relay/v1/log/read", {
+                                       "database_id": peer.db, "writer_key": envelope["publisher"],
+                                       "device_id": envelope["device"], "from_seq": 1, "limit": 1,
+                                   })
+            shared.require(status == 200, f"initial publisher log read returned HTTP {status}")
+            relay.stop()
+            atomic_json(root / "offline.json", {"offline": True})
+            wait_file(root / "relay-latest.tar.gz", "updated synthetic relay state")
+            wait_file(root / "relay-latest.tar.gz.sha256", "updated relay checksum")
+            wait_file(root / "committed.json", "publisher commit marker")
+            shared.require(current() == envelope["initial"], "offline recipient changed before reconnect")
+            import_snapshot(relay, root / "relay-latest.tar.gz")
+            relay.start()
+            shared.wait("publisher's edit after reconnect", lambda: current() == envelope["final"])
+            atomic_json(root / "recipient-done.json", {"caught_up": True})
+            print("Recipient Mac stayed offline, then caught up from the publisher's newer relay snapshot.",
+                  flush=True)
+        else:
+            raise ValueError(f"unknown role: {role}")
+    finally:
+        try:
+            if peer is not None:
+                peer.node.close()
+        finally:
+            relay.stop()
+
+
+if __name__ == "__main__":
+    main()

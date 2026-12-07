@@ -1,0 +1,164 @@
+name: Two hosted Macs exchange a synthetic relay snapshot
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  participant:
+    if: github.ref == 'refs/heads/main' || github.repository == 'EdgeVector/homebrew-lastdb'
+    strategy:
+      fail-fast: true
+      matrix:
+        role: [publisher, recipient]
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/released-mac
+        id: release
+        with:
+          token: ${{ github.token }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare the age transport and release-matched reference relay
+        working-directory: engine
+        run: |
+          brew install age
+          python -m pip install cryptography
+          cargo build --locked -p reference_relay --bin reference_relay
+      - name: Start the participant with its own physical Mac home
+        env:
+          ROLE: ${{ matrix.role }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          SOURCE: ${{ steps.release.outputs.sha }}
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d "$RUNNER_TEMP/synthetic-pair.XXXXXX")"
+          echo "ALPHA_PAIR_ROOT=$root" >> "$GITHUB_ENV"
+          (rc=0
+           python3 public-guide/scripts/two-mac-synthetic.py "$ROLE" "$root" "$(brew --prefix lastdb)" "$RELEASE_VERSION" "$SOURCE" "$GITHUB_WORKSPACE/engine/target/debug/reference_relay" || rc=$?
+           echo "$rc" > "$root/worker.exit.tmp" && mv "$root/worker.exit.tmp" "$root/worker.exit") > "$root/worker.log" 2>&1 </dev/null &
+      - name: Exchange contact.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ matrix.role == 'recipient' && 'send' || 'receive' }}
+        run: bash public-guide/scripts/dev-mac-handoff.sh "$MODE" contact.json
+      - uses: actions/upload-artifact@v4
+        if: matrix.role == 'recipient'
+        with:
+          name: dev-pair-${{ github.run_attempt }}-contact.json
+          path: ${{ env.ALPHA_PAIR_ROOT }}/contact.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Exchange invite.age
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ matrix.role == 'publisher' && 'send' || 'receive' }}
+        run: bash public-guide/scripts/dev-mac-handoff.sh "$MODE" invite.age
+      - uses: actions/upload-artifact@v4
+        if: matrix.role == 'publisher'
+        with:
+          name: dev-pair-${{ github.run_attempt }}-invite.age
+          path: ${{ env.ALPHA_PAIR_ROOT }}/invite.age
+          if-no-files-found: error
+          retention-days: 1
+      - name: Exchange relay-initial.tar.gz
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ matrix.role == 'publisher' && 'send' || 'receive' }}
+        run: bash public-guide/scripts/dev-mac-handoff.sh "$MODE" relay-initial.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: matrix.role == 'publisher'
+        with:
+          name: dev-pair-${{ github.run_attempt }}-relay-initial.tar.gz
+          path: ${{ env.ALPHA_PAIR_ROOT }}/relay-initial.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+      - name: Exchange initial relay checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ matrix.role == 'publisher' && 'send' || 'receive' }}
+        run: bash public-guide/scripts/dev-mac-handoff.sh "$MODE" relay-initial.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        if: matrix.role == 'publisher'
+        with:
+          name: dev-pair-${{ github.run_attempt }}-relay-initial.tar.gz.sha256
+          path: ${{ env.ALPHA_PAIR_ROOT }}/relay-initial.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 1
+      - name: Exchange offline.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ matrix.role == 'recipient' && 'send' || 'receive' }}
+        run: bash public-guide/scripts/dev-mac-handoff.sh "$MODE" offline.json
+      - uses: actions/upload-artifact@v4
+        if: matrix.role == 'recipient'
+        with:
+          name: dev-pair-${{ github.run_attempt }}-offline.json
+          path: ${{ env.ALPHA_PAIR_ROOT }}/offline.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Exchange relay-latest.tar.gz
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ matrix.role == 'publisher' && 'send' || 'receive' }}
+        run: bash public-guide/scripts/dev-mac-handoff.sh "$MODE" relay-latest.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: matrix.role == 'publisher'
+        with:
+          name: dev-pair-${{ github.run_attempt }}-relay-latest.tar.gz
+          path: ${{ env.ALPHA_PAIR_ROOT }}/relay-latest.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+      - name: Exchange updated relay checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ matrix.role == 'publisher' && 'send' || 'receive' }}
+        run: bash public-guide/scripts/dev-mac-handoff.sh "$MODE" relay-latest.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        if: matrix.role == 'publisher'
+        with:
+          name: dev-pair-${{ github.run_attempt }}-relay-latest.tar.gz.sha256
+          path: ${{ env.ALPHA_PAIR_ROOT }}/relay-latest.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 1
+      - name: Exchange committed.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ matrix.role == 'publisher' && 'send' || 'receive' }}
+        run: bash public-guide/scripts/dev-mac-handoff.sh "$MODE" committed.json
+      - uses: actions/upload-artifact@v4
+        if: matrix.role == 'publisher'
+        with:
+          name: dev-pair-${{ github.run_attempt }}-committed.json
+          path: ${{ env.ALPHA_PAIR_ROOT }}/committed.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Exchange recipient-done.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ matrix.role == 'recipient' && 'send' || 'receive' }}
+        run: bash public-guide/scripts/dev-mac-handoff.sh "$MODE" recipient-done.json
+      - uses: actions/upload-artifact@v4
+        if: matrix.role == 'recipient'
+        with:
+          name: dev-pair-${{ github.run_attempt }}-recipient-done.json
+          path: ${{ env.ALPHA_PAIR_ROOT }}/recipient-done.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Require the actual participant operation to finish
+        run: |
+          set -euo pipefail
+          for attempt in {1..120}; do
+            if [[ -f "$ALPHA_PAIR_ROOT/worker.exit" ]]; then break; fi
+            sleep 3
+          done
+          cat "$ALPHA_PAIR_ROOT/worker.log"
+          [[ "$(cat "$ALPHA_PAIR_ROOT/worker.exit")" == 0 ]]
