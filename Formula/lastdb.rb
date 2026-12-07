@@ -8,9 +8,9 @@ class Lastdb < Formula
   # only aarch64-apple-darwin. Keep url/sha256 at the top level so `brew tap`
   # and `brew info` load cleanly on every platform, while `depends_on` refuses
   # Intel Macs and Linux with Homebrew's native architecture/OS errors.
-  url "https://github.com/EdgeVector/homebrew-lastdb/releases/download/v0.23.87/lastdb-aarch64-apple-darwin.tar.gz"
-  version "0.23.87"
-  sha256 "34740767731f3164c3679195a86568583f7b0bb9252db113d33ad5d59d8dfc6f"
+  url "https://github.com/EdgeVector/homebrew-lastdb/releases/download/v0.23.88/lastdb-aarch64-apple-darwin.tar.gz"
+  version "0.23.88"
+  sha256 "b3416ba180d8fe45f7e4ba6a02a93ab34605595a3fdf41204c3e2c9f8dd6a466"
   license "Apache-2.0"
 
   depends_on arch: :arm64
@@ -52,9 +52,9 @@ class Lastdb < Formula
       Cellar. It does not restart or replace the running service. Run
       `lastdb status` to see the running version and the upgrade state.
 
-      Keep your recovery phrase safe. Use the backup and restore help in the
-      installed lastdb CLI to prepare recovery credentials and select an
-      accepted backup for a fresh destination.
+      Keep your recovery phrase safe. Use `lastdb cloud --help` in the
+      installed lastdb CLI to connect to LastDB Cloud and restore into a fresh
+      home (`lastdb cloud connect`, `lastdb cloud restore`).
 
       The old `folddb` command name still works (symlinked to `lastdb`).
       If you have the old `edgevector/folddb/folddb` formula installed,
