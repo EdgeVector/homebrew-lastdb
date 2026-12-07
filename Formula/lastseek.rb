@@ -1,11 +1,8 @@
 # frozen_string_literal: true
 
-# Rendered by last-stack-brew-app-publish from templates/homebrew/lastseek.rb.tmpl.
-# Edit the template in EdgeVector/last-stack, not this file: every release
-# rewrites it.
 class Lastseek < Formula
   desc "LastSeek: local semantic search plane for LastDB"
-  homepage "https://thelastdb.com"
+  homepage "https://lastdb.com"
   version "0.1.1"
   license "Apache-2.0"
 

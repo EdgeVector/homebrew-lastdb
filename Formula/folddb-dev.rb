@@ -1,6 +1,6 @@
 class FolddbDev < Formula
   desc "Deprecated shim for the retired folddb-dev binary"
-  homepage "https://thelastdb.com"
+  homepage "https://lastdb.com"
   version "0.3.1"
 
   on_macos do

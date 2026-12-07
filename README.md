@@ -15,7 +15,7 @@ database under all your tools, owned by you.
 > mutate, app-identity, native search, and cloud sync (dormant until
 > `lastdbd connect`) — served over a Unix socket at
 > `~/.lastdb/data/folddb.sock`. No web UI, no ingestion, no discovery. Apps
-> like fbrain and fkanban connect straight to the socket. The tarball ships
+> like Brain connect straight to the socket. The tarball ships
 > only `lastdb` and `lastdbd`; install LastDB Desktop for the full UI and
 > ingestion workflows.
 
@@ -129,24 +129,14 @@ compatible home formats.
 > LastDB Mini: no `lastdb_server`, no `folddb_server`, no web UI bundle, and no
 > ingestion CLI in the Homebrew artifact.
 
-### `Formula/folddb-dev.rb`
+### `Formula/folddb-dev.rb` (retired)
 
-Updated automatically on each `folddb-dev-v*` release of the
-[`EdgeVector/fold`](https://github.com/EdgeVector/fold) monorepo (which
-contains `fold_dev_node` as the workspace members
-`fold_dev_node/crates/{core,bin}`). The `fold_dev_node` repo was archived
-and folded into `fold` (fold#911, 2026-06-20); its release pipeline now
-lives in the monorepo on its own `folddb-dev-v*` tag line, separate from
-`fold`'s `v*` tags that ship `folddb`/`lastdb`.
-
-- **Source**: `EdgeVector/fold` workflow [`.github/workflows/folddb-dev-release.yml`](https://github.com/EdgeVector/fold/blob/main/.github/workflows/folddb-dev-release.yml), job `bump-tap` — a sibling of `release.yml`'s job, same surgical-edit pattern (it runs `scripts/release/bump-homebrew-formula-dev.rb`).
-- **Trigger**: push of a release tag matching `folddb-dev-v*` to `fold` (e.g. `folddb-dev-v0.3.1`). Prerelease tags (a `-` in the version, e.g. `folddb-dev-v0.3.1-dev.1`) skip the bump; `workflow_dispatch` is a build-only dry run that publishes nothing.
-- **Assets**: because the source repo is private, the release job first mirrors the tarballs (+ `SHA256SUMS.txt` and `developer-onboarding.md`) to a public release tagged `folddb-dev-v${VERSION}` **on this tap repo** — that's what the formula's `url`s point at. The `folddb-dev-` tag prefix and `--latest=false` keep these mirror releases from colliding with the main `folddb`/`lastdb` formula's `v*` releases that share this repo.
-- **Mechanism**: the workflow regenerates `Formula/folddb-dev.rb` (version + per-platform sha256s), pushes a branch named `auto-bump/folddb-dev-v${VERSION}`, opens a LastGit CR titled `bump: folddb-dev → v${VERSION}`, and lets the LastGit `ci-required` gate merge it before the public GitHub mirror updates.
-- **Hand-edits**: not safe for `version`/`url`/`sha256` lines (overwritten on the next release). Structural edits (caveats, install block) are allowed — the bump is surgical and the workflow fails loudly if its diff touches anything beyond version/url/sha256 lines.
+Deprecated shim kept for back-compat; the standalone `folddb-dev` binary is
+retired. Use `lastdb dev` from the main `lastdb` formula in
+[`EdgeVector/lastdb`](https://github.com/EdgeVector/lastdb).
 
 ## Links
 
-- [LastDB Website](https://thelastdb.com)
-- [GitHub](https://github.com/EdgeVector/fold)
-- [Documentation](https://edgevector.com/docs)
+- [LastDB Website](https://lastdb.com)
+- [GitHub](https://github.com/EdgeVector/lastdb)
+- [Documentation](https://lastdb.com/docs)
