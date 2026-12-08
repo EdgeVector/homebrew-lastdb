@@ -1,4 +1,4 @@
 github
 # Gate of record for EdgeVector/homebrew-lastdb: GitHub (PRs, required check ci-required).
 # Moved from LastGit on 2026-09-30 (decision-2026-09-29-retire-lastgit-all-repos-to-github).
-# The LastGit and Forgejo copies are frozen.
+# Gate of record: GitHub pull requests on EdgeVector/homebrew-lastdb.
