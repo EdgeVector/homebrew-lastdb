@@ -19,8 +19,7 @@ database under all your tools, owned by you.
 > only `lastdb` and `lastdbd`; install LastDB Desktop for the full UI and
 > ingestion workflows.
 
-> **Renamed + consolidated:** FoldDB → **LastDB** (rebrand, 2026-06). The old
-> `EdgeVector/homebrew-folddb` tap is **archived** (2026-07-05): release
+> **Renamed + consolidated:** FoldDB → **LastDB** (rebrand, 2026-06). Release
 > assets are published here, and this repo's formulas are the only maintained
 > ones. If you still have the old tap: `brew untap edgevector/folddb` after
 > migrating (see below).
