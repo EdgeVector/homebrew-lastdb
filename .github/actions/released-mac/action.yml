@@ -16,7 +16,7 @@ runs:
   steps:
     - name: Use the tap revision under qualification
       if: github.repository == 'EdgeVector/homebrew-lastdb'
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       with:
         ref: ${{ github.sha }}
         path: tap
@@ -46,7 +46,7 @@ runs:
           [[ "$expected" == "$actual" ]]
         done
         printf 'sha=%s\nversion=%s\n' "$sha" "$version" >> "$GITHUB_OUTPUT"
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       with:
         repository: EdgeVector/lastdb
         ref: main

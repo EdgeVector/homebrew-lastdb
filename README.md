@@ -72,14 +72,6 @@ brew upgrade lastdb
 For back-compat, the `folddb` command name is also available, symlinked to
 `lastdb`.
 
-This tap also ships a second, separate formula: `folddb-dev`, the developer
-node (a dev/test tool for building LastDB apps — not the end-user daemon). It
-keeps the `folddb-dev` name until its source repo and assets are renamed:
-
-```bash
-brew install edgevector/lastdb/folddb-dev
-```
-
 ## Formula bumps
 
 Both formulas are bot-maintained. **Do not hand-edit the
@@ -152,12 +144,6 @@ compatible home formats.
 > **Release shape:** since `v0.21.6`, the main formula is intentionally
 > LastDB Mini: no `lastdb_server`, no `folddb_server`, no web UI bundle, and no
 > ingestion CLI in the Homebrew artifact.
-
-### `Formula/folddb-dev.rb` (retired)
-
-Deprecated shim kept for back-compat; the standalone `folddb-dev` binary is
-retired. Use `lastdb dev` from the main `lastdb` formula in
-[`EdgeVector/lastdb`](https://github.com/EdgeVector/lastdb).
 
 ## Links
 
