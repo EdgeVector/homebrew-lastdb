@@ -40,3 +40,7 @@ from accepted LastDB main ancestry. All tap REST calls use the tap's own
 `github.token`; do not add a personal-token REST fallback. Preserve the normal
 required, generated-evidence and post-promotion qualifications, including their
 explicit dispatches when bot-authored events do not trigger another workflow.
+Keep organization and repository bot-PR policy unchanged. The release owner
+opens and arms the exact formula-branch PR outside CI; the receiver reuses it
+or reports the compare URL and waits. It must not attempt bot PR creation or
+report a completed release while the normal PR/gates are missing.

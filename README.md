@@ -106,12 +106,16 @@ push the version tag and formula branch here. The tap's
 protocol, formula-only change and accepted parent, then runs the candidate's
 receiver only after proving its exact LastDB source belongs to accepted main
 history. The receiver verifies the original signed assets and qualification
-records before using this repository's own workflow token to publish the bundle
-and open its promotion PR. Personal source credentials are used only by Git.
+records before using this repository's own workflow token to publish the bundle.
+The release owner opens and arms the ordinary promotion PR outside CI. The
+receiver reuses only the PR for the exact formula branch; while it is absent,
+it reports the compare URL and waits rather than trying a forbidden bot PR
+creation. Organization and repository token policy stays unchanged. Personal
+source credentials are used only by Git in CI.
 The bundle is a prerelease until the protected formula change merges.
 
 The publisher explicitly dispatches the existing required and generated-evidence
-checks for its bot-created PR. After merge it also dispatches the existing
+checks for that PR. After merge it also dispatches the existing
 post-promotion qualification; bot-authored GitHub events are not assumed to start
 another workflow. A manual retry selects an existing `stable/X.Y.Z` branch from
 the publisher workflow on main. The same immutable candidate and ordinary gates
