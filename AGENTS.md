@@ -31,3 +31,16 @@ Before promoting a LastDB package, install the proposed formula on a clean hoste
 Apple Silicon Mac. Verify the daemon version and the documented first-use path
 against the signed artifact. This deployment qualification belongs in the
 required promotion check for formula or installer changes.
+
+Stable publication is split at the repository boundary. Native LastDB creates
+the immutable signed candidate and uses Git-only credentials to push its tag
+and `stable/X.Y.Z` formula branch. `stable-publisher.yml` runs the strict
+`.lastgit/receive-stable.py` bootstrap, which executes the native receiver only
+from accepted LastDB main ancestry. All tap REST calls use the tap's own
+`github.token`; do not add a personal-token REST fallback. Preserve the normal
+required, generated-evidence and post-promotion qualifications, including their
+explicit dispatches when bot-authored events do not trigger another workflow.
+Keep organization and repository bot-PR policy unchanged. The release owner
+opens and arms the exact formula-branch PR outside CI; the receiver reuses it
+or reports the compare URL and waits. It must not attempt bot PR creation or
+report a completed release while the normal PR/gates are missing.
