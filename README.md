@@ -118,8 +118,12 @@ The publisher explicitly dispatches the existing required and generated-evidence
 checks for that PR. After merge it also dispatches the existing
 post-promotion qualification; bot-authored GitHub events are not assumed to start
 another workflow. A manual retry selects an existing `stable/X.Y.Z` branch from
-the publisher workflow on main. The same immutable candidate and ordinary gates
-are reused; a failure leaves the previous formula in place.
+the publisher workflow on main. If merge already deleted that branch, the
+bootstrap requires exactly one merged same-repository PR with that head and
+main as its base, then fetches its pull head and verifies the exact recorded
+SHA before applying the same protocol/source checks. It never recreates the
+branch or selects another candidate. The same immutable candidate and ordinary
+gates are reused; a failure leaves the previous formula in place.
 
 The required [tap workflow](.github/workflows/ci-required.yml) installs the exact
 candidate from a local tap on macOS 15 and 26. Both must return the sample

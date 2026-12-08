@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Bootstrap a stable publisher only from accepted LastDB source history."""
 
+import argparse
+import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import tempfile
+import urllib.parse
+import urllib.request
 
 
 TAP = "EdgeVector/homebrew-lastdb"
@@ -39,7 +43,7 @@ def metadata(message, version):
     return result
 
 
-def main():
+def context():
     event = os.environ.get("GITHUB_EVENT_NAME")
     branch = os.environ.get("STABLE_BRANCH", "")
     match = re.fullmatch("stable/(" + VERSION + ")", branch)
@@ -49,13 +53,74 @@ def main():
             or (event == "workflow_dispatch" and os.environ.get("GITHUB_REF") == "refs/heads/main"),
             "event is invalid")
     require(bool(os.environ.get("GH_TOKEN")), "repository token is missing")
-    version = match[1]
-    root = (Path(os.environ["GITHUB_WORKSPACE"]) / "candidate").resolve(strict=True)
+    return event, branch, match[1]
+
+
+def git_environment():
     environment = {key: value for key, value in os.environ.items()
                    if not key.startswith(("GIT_CONFIG", "GIT_TRACE", "GIT_CURL_VERBOSE"))}
     environment.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
                         "GIT_TERMINAL_PROMPT": "0"})
+    return environment
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        return None
+
+
+def merged_pull_head(branch):
+    query = urllib.parse.urlencode({"state": "all", "head": "EdgeVector:" + branch,
+                                    "base": "main", "per_page": 100})
+    request = urllib.request.Request("https://api.github.com/repos/" + TAP + "/pulls?" + query,
+                                     headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                                              "Accept": "application/vnd.github+json",
+                                              "User-Agent": "lastdb-tap-stable-publisher"})
+    with urllib.request.build_opener(NoRedirect()).open(request, timeout=30) as response:
+        raw = response.read(1048577)
+        require(len(raw) <= 1048576 and 'rel="next"' not in response.headers.get("Link", ""),
+                "promotion PR lookup is incomplete")
+    pulls = json.loads(raw)
+    require(isinstance(pulls, list) and len(pulls) == 1, "promotion PR identity is ambiguous")
+    pull = pulls[0]
+    head, base = pull.get("head") or {}, pull.get("base") or {}
+    number, sha = pull.get("number"), head.get("sha", "")
+    require(type(number) is int and number > 0 and pull.get("state") == "closed"
+            and isinstance(pull.get("merged_at"), str) and bool(pull["merged_at"])
+            and head.get("ref") == branch and (head.get("repo") or {}).get("full_name") == TAP
+            and base.get("ref") == "main" and (base.get("repo") or {}).get("full_name") == TAP
+            and re.fullmatch(r"[0-9a-f]{40}", sha) and sha != "0" * 40,
+            "merged promotion PR differs")
+    return "refs/pull/" + str(number) + "/head", sha
+
+
+def resolve_ref():
+    event, branch, _ = context()
+    if event == "push":
+        ref = sha = os.environ.get("GITHUB_SHA", "")
+    else:
+        root = Path(os.environ["GITHUB_WORKSPACE"]) / "publisher"
+        remote_ref = "refs/heads/" + branch
+        raw = git(git_environment(), root, "ls-remote", "https://github.com/" + TAP + ".git",
+                  remote_ref, stage="candidate branch lookup")
+        if raw:
+            parts = raw.split()
+            require(len(parts) == 2 and parts[1] == remote_ref, "candidate branch response is invalid")
+            ref = sha = parts[0]
+        else:
+            ref, sha = merged_pull_head(branch)
+    require(re.fullmatch(r"[0-9a-f]{40}", sha) and sha != "0" * 40, "candidate SHA is invalid")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
+        output.write("ref=" + ref + "\nsha=" + sha + "\n")
+    print("Resolved the exact stable candidate checkout.")
+
+
+def main():
+    event, _, version = context()
+    root = (Path(os.environ["GITHUB_WORKSPACE"]) / "candidate").resolve(strict=True)
+    environment = git_environment()
     head = git(environment, root, "rev-parse", "HEAD", stage="tap checkout")
+    require(head == os.environ.get("STABLE_CANDIDATE_SHA"), "resolved candidate checkout differs")
     if event == "push":
         require(head == os.environ.get("GITHUB_SHA"), "push checkout differs")
     parents = git(environment, root, "rev-list", "--parents", "-n", "1", "HEAD", stage="tap parent").split()
@@ -98,7 +163,10 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        parser = argparse.ArgumentParser()
+        parser.add_argument("--resolve-ref", action="store_true")
+        arguments = parser.parse_args()
+        resolve_ref() if arguments.resolve_ref else main()
     except Exception as error:
         # Git/provider diagnostics can contain authentication context. Our
         # own failures use closed labels, and unexpected errors stay opaque.
