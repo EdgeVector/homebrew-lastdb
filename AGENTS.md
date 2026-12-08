@@ -44,3 +44,6 @@ Keep organization and repository bot-PR policy unchanged. The release owner
 opens and arms the exact formula-branch PR outside CI; the receiver reuses it
 or reports the compare URL and waits. It must not attempt bot PR creation or
 report a completed release while the normal PR/gates are missing.
+The post-promotion workflow only reads release state and runs product operations.
+Keep its token read-only. The native receiver alone marks the exact release
+stable after the merged formula and final qualification receipt both pass.

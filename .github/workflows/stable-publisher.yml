@@ -35,9 +35,15 @@ jobs:
           ref: main
           path: publisher
           persist-credentials: false
+      - name: Resolve the immutable formula head, including a merged deleted branch
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STABLE_BRANCH: ${{ inputs.branch || github.ref_name }}
+        run: python3 publisher/.lastgit/receive-stable.py --resolve-ref
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ inputs.branch || github.ref_name }}
+          ref: ${{ steps.candidate.outputs.ref }}
           path: candidate
           fetch-depth: 0
           persist-credentials: false
@@ -45,4 +51,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           STABLE_BRANCH: ${{ inputs.branch || github.ref_name }}
+          STABLE_CANDIDATE_SHA: ${{ steps.candidate.outputs.sha }}
         run: python3 publisher/.lastgit/receive-stable.py

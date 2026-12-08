@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   identity:
@@ -40,7 +40,7 @@ jobs:
           tag="v$version"
           [[ "$url" == "https://github.com/EdgeVector/homebrew-lastdb/releases/download/$tag/lastdb-aarch64-apple-darwin.tar.gz" ]]
           release="$(gh api "repos/EdgeVector/homebrew-lastdb/releases/tags/$tag")"
-          jq -e '.draft == false' <<< "$release" >/dev/null
+          jq -e '.draft == false and (.prerelease == true or .prerelease == false)' <<< "$release" >/dev/null
           out="$RUNNER_TEMP/release"; mkdir -p "$out"
           gh release download "$tag" -R EdgeVector/homebrew-lastdb \
             -p 'lastdb-aarch64-apple-darwin.manifest.json' -p stable.json -D "$out"
@@ -61,11 +61,8 @@ jobs:
             ($assets["lastdb-aarch64-apple-darwin.tar.gz"] == ("sha256:"+$a) and
              $assets["lastdb-aarch64-apple-darwin.manifest.json"] == ("sha256:"+$m) and
              $assets["stable.json"] == ("sha256:"+$s))' <<< "$release" >/dev/null
-          if jq -e '.prerelease' <<< "$release" >/dev/null; then
-            gh release edit "$tag" -R EdgeVector/homebrew-lastdb --prerelease=false
-            release="$(gh api "repos/EdgeVector/homebrew-lastdb/releases/tags/$tag")"
-          fi
-          jq -e '.draft == false and .prerelease == false' <<< "$release" >/dev/null
+          # Qualification reads the exact public candidate. The native receiver
+          # marks it stable only after this workflow's final gate succeeds.
           {
             echo "version=$version"
             echo "source=$source"
@@ -182,7 +179,7 @@ jobs:
           release="$(gh api "repos/EdgeVector/homebrew-lastdb/releases/tags/v$VERSION")"
           jq -e --arg a "$ARCHIVE" --arg m "$MANIFEST" --arg s "$STABLE" '
             ([.assets[] | {(.name): .digest}] | add) as $assets |
-            (.draft == false and .prerelease == false and
+            (.draft == false and (.prerelease == true or .prerelease == false) and
             $assets["lastdb-aarch64-apple-darwin.tar.gz"] == ("sha256:"+$a) and
              $assets["lastdb-aarch64-apple-darwin.manifest.json"] == ("sha256:"+$m) and
              $assets["stable.json"] == ("sha256:"+$s))' <<< "$release" >/dev/null
