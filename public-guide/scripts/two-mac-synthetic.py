@@ -10,6 +10,8 @@ import tarfile
 import time
 from types import SimpleNamespace
 
+from released_operation_identity import legacy_member_version
+
 PAIR_PORT = 42137
 MAX_ARCHIVE_BYTES = 8 * 1024 * 1024
 MAX_STATE_BYTES = 16 * 1024 * 1024
@@ -103,7 +105,8 @@ def main():
     from shared_proof_relay import node_hex, relay_post, signer, stream_head
 
     args = SimpleNamespace(cli=prefix / "bin/lastdb", daemon=prefix / "bin/lastdbd",
-                           revision=revision, relay_url=f"http://127.0.0.1:{PAIR_PORT}")
+                           revision=revision, version_marker=version,
+                           relay_url=f"http://127.0.0.1:{PAIR_PORT}")
     relay_root = root / "local-relay"
     relay_root.mkdir()
     relay = configure_relay(binary, relay_root)
@@ -120,7 +123,7 @@ def main():
         if role == "publisher":
             relay.start()
             peer = shared.Member("publisher", args, root)
-            peer.node.version_marker = version
+            legacy_member_version(peer, version)
             peer.start()
             contact = download_handoff(root, "contact.json")
             if contact["version"] != version:
@@ -173,7 +176,7 @@ def main():
             address = subprocess.check_output(["age-keygen", "-y", str(private_key)], text=True).strip()
             relay.start()
             peer = shared.Member("recipient", args, root)
-            peer.node.version_marker = version
+            legacy_member_version(peer, version)
             peer.start()
             atomic_json(root / "contact.json", {"key": peer.key, "address": address, "version": version})
             wait_file(root / "invite.age", "encrypted invitation")

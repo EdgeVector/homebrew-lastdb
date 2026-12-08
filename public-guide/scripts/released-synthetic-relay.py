@@ -3,17 +3,7 @@ from pathlib import Path
 import os
 import sys
 
-
-def pin_release_version(module, class_name, version):
-    """Use the package's reported semantic version instead of the proof's bench marker."""
-    cls = getattr(module, class_name)
-    original = cls.__init__
-
-    def initialize(self, *args, **kwargs):
-        original(self, *args, **kwargs)
-        self.node.version_marker = version
-
-    cls.__init__ = initialize
+from released_operation_identity import operation_version_arguments
 
 
 def main():
@@ -27,6 +17,7 @@ def main():
         raise FileNotFoundError("release binaries or reference_relay are missing")
     if len(revision) != 40:
         raise ValueError("invalid source revision")
+    print(f"Selected release version={version} source={revision}", flush=True)
     output.mkdir(parents=True, exist_ok=True)
     sys.path[:0] = [str(engine / "scripts" / "operations"), str(engine / "scripts")]
 
@@ -34,12 +25,12 @@ def main():
     # installed Homebrew binaries and the matching LastDB source revision.
     import personal_database_proof as personal
 
-    pin_release_version(personal, "Device", version)
     sys.argv = [
         str(engine / "scripts/operations/personal_database_proof.py"),
         "--daemon", str(daemon), "--cli", str(cli), "--relay-bin", str(binary),
         "--revision", revision, "--output", str(output / "personal"),
         "--part", "devices",
+        *operation_version_arguments(personal, "Device", version),
     ]
     personal.main()
 
@@ -50,7 +41,7 @@ def main():
     import shared_database_proof as shared
     from personal_proof_nodes import Relay
 
-    pin_release_version(shared, "Member", version)
+    version_arguments = operation_version_arguments(shared, "Member", version)
     relay = Relay(binary, shared_root)
     relay.start()
     try:
@@ -59,6 +50,7 @@ def main():
             "--daemon", str(daemon), "--cli", str(cli), "--relay-url", relay.url,
             "--relay-data", str(relay.data), "--revision", revision,
             "--output", str(shared_root / "proof"),
+            *version_arguments,
         ]
         shared.main()
     finally:
