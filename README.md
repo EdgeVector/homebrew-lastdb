@@ -112,7 +112,9 @@ receiver reuses only the PR for the exact formula branch; while it is absent,
 it reports the compare URL and waits rather than trying a forbidden bot PR
 creation. Organization and repository token policy stays unchanged. Personal
 source credentials are used only by Git in CI.
-The bundle is a prerelease until the protected formula change merges.
+The bundle stays a prerelease until the protected formula change merges and
+post-promotion qualification succeeds. Only the native receiver then marks
+that exact qualified release stable; the qualification workflow is read-only.
 
 The publisher explicitly dispatches the existing required and generated-evidence
 checks for that PR. After merge it also dispatches the existing
