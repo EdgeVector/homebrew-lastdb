@@ -1,0 +1,48 @@
+name: Publish signed stable candidate
+
+on:
+  push:
+    branches: [stable/*]
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Existing native-published formula branch: stable/X.Y.Z"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stable-publisher
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'EdgeVector/homebrew-lastdb' &&
+      ((github.event_name == 'push' && startsWith(github.ref, 'refs/heads/stable/')) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          path: publisher
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.branch || github.ref_name }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the formula handoff and execute its accepted native receiver
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STABLE_BRANCH: ${{ inputs.branch || github.ref_name }}
+        run: python3 publisher/.lastgit/receive-stable.py

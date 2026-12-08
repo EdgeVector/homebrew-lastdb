@@ -100,8 +100,22 @@ and verifies that formula URLs still point at this public tap's release assets.
 ### `Formula/lastdb.rb` (and the `folddb.rb` back-compat alias)
 
 The [LastDB stable release workflow](https://github.com/EdgeVector/lastdb/actions/workflows/stable-release.yml)
-opens a promotion PR for the smoke-checked, signed Apple Silicon binaries.
+uploads an immutable signed candidate in its own repository, then uses Git to
+push the version tag and formula branch here. The tap's
+[stable publisher](.github/workflows/stable-publisher.yml) verifies that branch's
+protocol, formula-only change and accepted parent, then runs the candidate's
+receiver only after proving its exact LastDB source belongs to accepted main
+history. The receiver verifies the original signed assets and qualification
+records before using this repository's own workflow token to publish the bundle
+and open its promotion PR. Personal source credentials are used only by Git.
 The bundle is a prerelease until the protected formula change merges.
+
+The publisher explicitly dispatches the existing required and generated-evidence
+checks for its bot-created PR. After merge it also dispatches the existing
+post-promotion qualification; bot-authored GitHub events are not assumed to start
+another workflow. A manual retry selects an existing `stable/X.Y.Z` branch from
+the publisher workflow on main. The same immutable candidate and ordinary gates
+are reused; a failure leaves the previous formula in place.
 
 The required [tap workflow](.github/workflows/ci-required.yml) installs the exact
 candidate from a local tap on macOS 15 and 26. Both must return the sample
