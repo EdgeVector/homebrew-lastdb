@@ -193,4 +193,4 @@ jobs:
           SOURCE: ${{ needs.identity.outputs.source }}
         run: |
           set -euo pipefail
-          python3 .lastgit/qualification_streak.py | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 scripts/qualification_streak.py | tee -a "$GITHUB_STEP_SUMMARY"

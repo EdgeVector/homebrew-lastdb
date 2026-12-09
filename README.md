@@ -8,7 +8,7 @@ database under all your tools, owned by you.
 > of truth for review, CI, and merges, and it is the public Homebrew tap and
 > release-asset surface (`brew tap edgevector/lastdb`). Open pull requests on
 > GitHub. The required check is `ci-required` (`.github/workflows/ci-required.yml`,
-> which runs `.lastgit/ci.sh`).
+> which runs `scripts/ci.sh`).
 
 > **Homebrew installs LastDB Mini.** `brew services start lastdb` runs
 > `lastdbd`: the semantic daemon — schema declare/query/
@@ -85,7 +85,7 @@ GitHub `EdgeVector/homebrew-lastdb` is the source of truth. It is also the
 public Homebrew tap, the release object host, and the end-user install
 surface. Changes land by pull request. The required check is `ci-required`.
 
-`.lastgit/ci.sh` is the body of the gate. It checks formula Ruby syntax
+`scripts/ci.sh` is the body of the gate. It checks formula Ruby syntax
 and verifies that formula URLs still point at this public tap's release assets.
 
 ### `Formula/lastdb.rb` (and the `folddb.rb` back-compat alias)

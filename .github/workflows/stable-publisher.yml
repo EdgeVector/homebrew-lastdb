@@ -40,7 +40,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           STABLE_BRANCH: ${{ inputs.branch || github.ref_name }}
-        run: python3 publisher/.lastgit/receive-stable.py --resolve-ref
+        run: python3 publisher/scripts/receive-stable.py --resolve-ref
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.candidate.outputs.ref }}
@@ -52,4 +52,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           STABLE_BRANCH: ${{ inputs.branch || github.ref_name }}
           STABLE_CANDIDATE_SHA: ${{ steps.candidate.outputs.sha }}
-        run: python3 publisher/.lastgit/receive-stable.py
+        run: python3 publisher/scripts/receive-stable.py

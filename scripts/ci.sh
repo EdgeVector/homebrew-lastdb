@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 echo "== shell syntax =="
-for f in .lastgit/*.sh public-guide/scripts/*.sh; do
+for f in scripts/*.sh public-guide/scripts/*.sh; do
   [ -e "$f" ] || continue
   echo "bash -n $f"
   bash -n "$f"
@@ -12,7 +12,7 @@ done
 
 echo "== python syntax =="
 python3 -c 'import ast, pathlib, sys
-for p in sorted([*pathlib.Path(".lastgit").glob("*.py"), *pathlib.Path("public-guide/scripts").glob("*.py")]):
+for p in sorted([*pathlib.Path("scripts").glob("*.py"), *pathlib.Path("public-guide/scripts").glob("*.py")]):
     print(f"ast.parse {p}")
     ast.parse(p.read_text(encoding="utf-8"), filename=str(p))'
 
@@ -28,8 +28,9 @@ grep -R "github.com/EdgeVector/homebrew-lastdb/releases" Formula >/dev/null
 grep -R "lastdb-aarch64-apple-darwin.tar.gz" Formula/lastdb.rb Formula/folddb.rb >/dev/null
 
 echo "== self-contained qualification workflows and guide =="
-if grep -rn --exclude=README.md --exclude=ci.sh "fold_db_website" .github .lastgit public-guide >/dev/null; then
-  echo "qualification workflows and scripts must not depend on EdgeVector/fold_db_website" >&2
+website_repo="EdgeVector""/fold_db_website"
+if grep -rn --exclude=README.md --exclude=ci.sh "fold_db_website" .github scripts public-guide >/dev/null; then
+  echo "qualification workflows and scripts must not depend on $website_repo" >&2
   exit 1
 fi
 
@@ -73,4 +74,4 @@ if command -v node >/dev/null 2>&1; then
   )
 fi
 
-echo "lastgit ci gate PASSED"
+echo "homebrew-lastdb ci gate PASSED"
