@@ -35,7 +35,7 @@ required promotion check for formula or installer changes.
 Stable publication is split at the repository boundary. Native LastDB creates
 the immutable signed candidate and uses Git-only credentials to push its tag
 and `stable/X.Y.Z` formula branch. `stable-publisher.yml` runs the strict
-`.lastgit/receive-stable.py` bootstrap, which executes the native receiver only
+`scripts/receive-stable.py` bootstrap, which executes the native receiver only
 from accepted LastDB main ancestry. All tap REST calls use the tap's own
 `github.token`; do not add a personal-token REST fallback. Preserve the normal
 required, generated-evidence and post-promotion qualifications, including their

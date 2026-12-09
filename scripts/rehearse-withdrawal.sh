@@ -13,7 +13,7 @@ while read -r previous; do
         cp "$RUNNER_TEMP/fallback.rb" "$formula"
         git add "$formula"
         git -c user.name=Actions -c user.email=actions@users.noreply.github.com commit -m "Local withdrawal"
-        bash .lastgit/qualify-formula.sh
+        bash scripts/qualify-formula.sh
         echo "Withdrew $candidate in an isolated tap. Fresh installation of $fallback passed." >> "$GITHUB_STEP_SUMMARY"
         exit 0
     fi
