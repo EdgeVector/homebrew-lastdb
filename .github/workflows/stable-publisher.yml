@@ -50,6 +50,10 @@ jobs:
       - name: Verify the formula handoff and execute its accepted native receiver
         env:
           GH_TOKEN: ${{ github.token }}
+          # Used strictly for opening and arming the verified formula PR after
+          # attestation/signature checks pass: GITHUB_TOKEN cannot open PRs under
+          # org Actions PR policy and does not trigger pull_request ci-required.
+          TAP_PR_TOKEN: ${{ secrets.GH_PAT }}
           STABLE_BRANCH: ${{ inputs.branch || github.ref_name }}
           STABLE_CANDIDATE_SHA: ${{ steps.candidate.outputs.sha }}
         run: python3 publisher/scripts/receive-stable.py

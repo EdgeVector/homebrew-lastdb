@@ -58,7 +58,8 @@ def context():
 
 def git_environment():
     environment = {key: value for key, value in os.environ.items()
-                   if not key.startswith(("GIT_CONFIG", "GIT_TRACE", "GIT_CURL_VERBOSE"))}
+                   if not key.startswith(("GIT_CONFIG", "GIT_TRACE", "GIT_CURL_VERBOSE"))
+                   and key != "TAP_PR_TOKEN"}
     environment.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
                         "GIT_TERMINAL_PROMPT": "0"})
     return environment
@@ -155,9 +156,12 @@ def main():
                 "native checkout differs")
         receiver = native / "scripts/release/stable_receive.py"
         require(receiver.is_file(), "accepted native receiver is missing")
+        receiver_env = dict(environment)
+        if os.environ.get("TAP_PR_TOKEN"):
+            receiver_env["TAP_PR_TOKEN"] = os.environ["TAP_PR_TOKEN"]
         result = subprocess.run(["python3", str(receiver), "--tap-root", str(root), "--source", source,
                                  "--validation-url", fields["Validation"], "--candidate", candidate,
-                                 "--version", version], env=environment, check=False)
+                                 "--version", version], env=receiver_env, check=False)
         require(result.returncode == 0, "native receiver failed")
 
 
