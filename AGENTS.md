@@ -36,14 +36,20 @@ Stable publication is split at the repository boundary. Native LastDB creates
 the immutable signed candidate and uses Git-only credentials to push its tag
 and `stable/X.Y.Z` formula branch. `stable-publisher.yml` runs the strict
 `scripts/receive-stable.py` bootstrap, which executes the native receiver only
-from accepted LastDB main ancestry. All tap REST calls use the tap's own
-`github.token`; do not add a personal-token REST fallback. Preserve the normal
-required, generated-evidence and post-promotion qualifications, including their
-explicit dispatches when bot-authored events do not trigger another workflow.
-Keep organization and repository bot-PR policy unchanged. The release owner
-opens and arms the exact formula-branch PR outside CI; the receiver reuses it
-or reports the compare URL and waits. It must not attempt bot PR creation or
-report a completed release while the normal PR/gates are missing.
-The post-promotion workflow only reads release state and runs product operations.
-Keep its token read-only. The native receiver alone marks the exact release
-stable after the merged formula and final qualification receipt both pass.
+from accepted LastDB main ancestry. Per Tom's 2026-12-09 directive (restoring
+automatic stable promotion), `stable-publisher.yml` passes org `GH_PAT` as a
+scoped `TAP_PR_TOKEN` exclusively to the verified receiver step (stripped from
+all Git commands in `scripts/receive-stable.py`), where it is used strictly
+after full attestation, signature, smoke-proof, and formula-byte verification
+for the one-shot formula PR creation and GraphQL auto-merge arming (because
+`GITHUB_TOKEN` cannot open PRs under org Actions policy and does not trigger
+`pull_request` `ci-required`). All tap polling, gate checks, release writes, asset uploads,
+and post-promotion reads remain on the tap's own `github.token`. Keep
+organization and repository bot-PR policy unchanged, and preserve the normal
+`ci-required`, `generated-evidence`, and post-promotion qualification gates;
+when `TAP_PR_TOKEN` is absent, the receiver falls back to reporting the compare
+URL and waiting. It must never report a completed release while the normal PR
+or gates are missing. The post-promotion workflow only reads release state and
+runs product operations. Keep its token read-only. The native receiver alone
+marks the exact release stable after the merged formula and final qualification
+receipt both pass.
