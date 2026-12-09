@@ -43,8 +43,7 @@ all Git commands in `scripts/receive-stable.py`), where it is used strictly
 after full attestation, signature, smoke-proof, and formula-byte verification
 for the one-shot formula PR creation and GraphQL auto-merge arming (because
 `GITHUB_TOKEN` cannot open PRs under org Actions policy and does not trigger
-`pull_request` `ci-required`, matching `EdgeVector/lastdb-infra`'s
-`fold-bump.yml`). All tap polling, gate checks, release writes, asset uploads,
+`pull_request` `ci-required`). All tap polling, gate checks, release writes, asset uploads,
 and post-promotion reads remain on the tap's own `github.token`. Keep
 organization and repository bot-PR policy unchanged, and preserve the normal
 `ci-required`, `generated-evidence`, and post-promotion qualification gates;
