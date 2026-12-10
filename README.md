@@ -1,8 +1,10 @@
 # Homebrew Tap for LastDB
 
 This is the official [Homebrew](https://brew.sh) tap for LastDB (formerly
-FoldDB), a local-first database you build your own tool stack on — one local
-database under all your tools, owned by you.
+FoldDB). **Build collaborative apps. Don't run infrastructure.** LastDB is a
+local, multi-user NoSQL database: each person's data lives on their own Mac,
+and LastDB handles sync, encryption, backup, and who can read or change what.
+See [lastdb.com](https://lastdb.com/).
 
 > **Repository workflow:** GitHub `EdgeVector/homebrew-lastdb` is the source
 > of truth for review, CI, and merges, and it is the public Homebrew tap and
