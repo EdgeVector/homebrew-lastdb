@@ -2,7 +2,8 @@
 // revision afb945954ae8b62eafbcfcf6e7953884526398af.
 export const OWNER_SOCKET = '$HOME/.lastdb/folddb.sock';
 // Older installed releases keep sockets beneath data/. Select only an existing socket.
-const socketSetup = name => `socket="$HOME/.lastdb/${name}"
+const socketSetup = name => `socket="$HOME/.lastdb/owner.sock"
+[ -S "$socket" ] || socket="$HOME/.lastdb/${name}"
 [ -S "$socket" ] || socket="$HOME/.lastdb/data/${name}"`;
 export const HEALTH = `${socketSetup('folddb.sock')}
 curl --fail --silent --show-error --unix-socket "$socket" http://localhost/health`;
@@ -77,4 +78,3 @@ export const PUBLISH_MANIFEST = `{
   ],
   "access": { "read": ["notes-app/Note"], "write": ["notes-app/Note"], "extensions": [] }
 }`;
-
