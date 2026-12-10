@@ -95,6 +95,7 @@ jobs:
           MANIFEST: ${{ needs.identity.outputs.manifest }}
           CHECK_PUBLIC_SITE: 'true'
           WAIT_FOR_PUBLICATION: 'true'
+          STAGE_OUTCOME_FILE: ${{ runner.temp }}/stage-outcome/public-install.json
         working-directory: public-guide
         run: |
           set -euo pipefail
@@ -106,16 +107,18 @@ jobs:
           [[ "$(shasum -a 256 "$mf" | awk '{print $1}')" == "$MANIFEST" ]]
           jq -e --arg v "$VERSION" --arg s "$SOURCE" --arg a "$ARCHIVE" \
             '.version == $v and .source_git_oid == $s and .artifact.sha256 == $a' "$mf" >/dev/null
-          bash scripts/install-proof.sh
-          for bin in lastdb lastdbd; do
-            [[ -x "$HOME/.lastdb/current/$bin" ]]
-            expected="$(jq -er --arg n "$bin" '.binaries[] | select(.name == $n) | .sha256' "$mf")"
-            actual="$(shasum -a 256 "$HOME/.lastdb/current/$bin" | awk '{print $1}')"
-            [[ "$actual" == "$expected" ]]
-          done
-          [[ "$("$HOME/.lastdb/current/lastdb" status --json | jq -er .daemon_build)" == "$VERSION" ]]
-          if brew list --versions lastdb | grep -q .; then exit 1; fi
+          # The script records each stage (lastdb.operation.stages/v1), including
+          # the retained-binary check against this manifest.
+          MANIFEST_FILE="$mf" bash scripts/install-proof.sh
           echo "Public install/docs and retained managed pair match $VERSION / $SOURCE." >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the per-stage outcome record
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-install-stages
+          path: ${{ runner.temp }}/stage-outcome/public-install.json
+          if-no-files-found: warn
+          retention-days: 30
 
   upgrade-rollback:
     needs: identity

@@ -28,3 +28,23 @@ Vendored into `public-guide/` and `.github/` on 2026-12-07:
 
 `package.json` declares `"type": "module"` so Node ESM imports of
 `./src/content/*.js` resolve cleanly without installing website npm packages.
+
+## Per-stage outcome record
+
+`scripts/install-proof.sh` writes a bounded per-stage record with
+`scripts/stage-outcome.sh` (contract `lastdb.operation.stages/v1`). Post-promotion
+qualification uploads it as the `public-install-stages` artifact, also after a
+failure or cancellation, so readers such as a service dashboard get the result
+of each stage instead of one aggregate job conclusion.
+
+- Every expected stage starts as `not_started` before the operation runs.
+- A stage ends `passed`, `failed` or `cancelled`. Stages after a failure are
+  `blocked`. A stage that was not requested keeps `not_started` with a reason.
+- `outcome` is `running` until the record is finalized; a reader must treat an
+  unfinalized record as unknown.
+- `producer` names the repository, workflow ref and SHA, run id, run attempt and
+  job; `target` names the frozen version, source, formula, archive, manifest,
+  the installed build and each app revision. A reader verifies the producer
+  fields against the provider's own run and artifact metadata; the record cannot
+  authenticate itself.
+- The record holds no credentials, command output or logs.
