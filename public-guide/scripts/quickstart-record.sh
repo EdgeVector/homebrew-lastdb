@@ -37,10 +37,13 @@ read_first_record() {
     read="$(guide_command CLI_READ_ONE)"
     bash -e -c "$read" | jq -e '
         .results | length == 1 and
-        .[0].fields == {"id":"n1","title":"First note","body":"Hello"}'
-    lastdb get notes/Note --key-hash "$key" --json | jq -e --arg id "$key" --arg value "$marker" '
+        (.[0].records | length == 1) and
+        .[0].records[0].record == {"id":"n1","title":"First note","body":"Hello"}'
+    jq -n --arg id "$key" '{reads:[{schema:"notes/Note",key:{hash:$id}}]}' |
+        lastdb read | jq -e --arg id "$key" --arg value "$marker" '
         .results | length == 1 and
-        .[0].fields == {id:$id,title:"Alpha sample",body:$value}'
+        (.[0].records | length == 1) and
+        .[0].records[0].record == {id:$id,title:"Alpha sample",body:$value}'
 }
 
 wait_for_release() {

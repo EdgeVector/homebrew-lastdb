@@ -1,11 +1,8 @@
-// Copyable examples for the current app API. Reviewed against LastDB source
-// revision 50a43f9950399c10233504d62a27cb23e86d6005.
+// Copyable examples for the strict app API contract (app API version 2).
+// Reviewed against EdgeVector/lastdb#2461 (branch kanban/strict-api-contract).
 export const OWNER_SOCKET = '$HOME/.lastdb/owner.sock';
-// Socket rename reviewed at 2ca4a26b5. Keep older releases usable in the tutorial.
-const socketSetup = name => name === 'owner.sock' ? `socket="$HOME/.lastdb/owner.sock"
-[ -S "$socket" ] || socket="$HOME/.lastdb/folddb.sock"
-[ -S "$socket" ] || socket="$HOME/.lastdb/data/folddb.sock"` : `socket="$HOME/.lastdb/${name}"
-[ -S "$socket" ] || socket="$HOME/.lastdb/data/${name}"`;
+// The node home is $LASTDB_HOME when set, else ~/.lastdb. There is no older socket name.
+const socketSetup = name => `socket="\${LASTDB_HOME:-$HOME/.lastdb}/${name}"`;
 export const HEALTH = `${socketSetup('owner.sock')}
 curl --fail --silent --show-error --unix-socket "$socket" http://localhost/health`;
 
@@ -15,7 +12,7 @@ curl --fail-with-body --unix-socket "$socket" \\
   -H 'Content-Type: application/json' \\
   -d '{"app_id":"notes","schema":{"name":"notes/Note","schema_type":"Hash","record_keys":{"primary":{"kind":"hash"},"alternates":{}},"fields":["id","title","body"],"field_types":{"id":"String","title":"String","body":"String"},"field_descriptions":{"id":"Note id","title":"Title","body":"Note text"},"field_versions":{"id":1,"title":1,"body":1}}}'`;
 
-export const CLI_READ_ONE = 'lastdb get notes/Note --key-hash n1 --json';
+export const CLI_READ_ONE = `echo '{"reads":[{"schema":"notes/Note","key":{"hash":"n1"}}]}' | lastdb read`;
 
 export const READ_ONE = `${socketSetup('owner.sock')}
 curl --fail-with-body --unix-socket "$socket" \\
@@ -64,8 +61,13 @@ curl --fail-with-body --unix-socket "$socket" \\
 export const PUBLISH_MANIFEST = `{
   "app_id": "notes-app",
   "version": "1.0.0",
-  "description": "A local notes app",
+  "app_api_version": 2,
+  "metadata": { "display_name": "Notes", "description": "A local notes app" },
   "dependencies": {},
+  "install": {
+    "links": [{ "source": "bin/notes", "command": "notes" }],
+    "probe": [{ "argv": ["notes", "--version"] }]
+  },
   "schemas": [
     {
       "name": "Note",
@@ -79,4 +81,3 @@ export const PUBLISH_MANIFEST = `{
   ],
   "access": { "read": ["notes-app/Note"], "write": ["notes-app/Note"], "extensions": [] }
 }`;
-

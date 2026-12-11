@@ -16,7 +16,7 @@ See [lastdb.com](https://lastdb.com/).
 > `lastdbd`: the semantic daemon — schema declare/query/
 > mutate, app-identity, native search, and cloud sync (dormant until
 > `lastdbd connect`) — served over a Unix socket at
-> `~/.lastdb/data/folddb.sock`. No web UI, no ingestion, no discovery. Apps
+> `~/.lastdb/owner.sock` (`$LASTDB_HOME/owner.sock` when `LASTDB_HOME` is set). No web UI, no ingestion, no discovery. Apps
 > like Brain connect straight to the socket. The tarball ships
 > only `lastdb` and `lastdbd`; install LastDB Desktop for the full UI and
 > ingestion workflows.
