@@ -41,7 +41,9 @@ of each stage instead of one aggregate job conclusion.
 - A stage ends `passed`, `failed` or `cancelled`. Stages after a failure are
   `blocked`. A stage that was not requested keeps `not_started` with a reason.
 - `outcome` is `running` until the record is finalized; a reader must treat an
-  unfinalized record as unknown.
+  unfinalized record as unknown. When the runner cancels the job before the
+  script can finalize, an `if: cancelled()` step marks the running stage and the
+  outcome `cancelled`.
 - `producer` names the repository, workflow ref and SHA, run id, run attempt and
   job; `target` names the frozen version, source, formula blob, formula commit
   (the promotion commit that last changed `Formula/lastdb.rb`), archive, manifest,

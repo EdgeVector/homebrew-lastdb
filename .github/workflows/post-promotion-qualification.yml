@@ -117,6 +117,12 @@ jobs:
           # the retained-binary check against this manifest.
           MANIFEST_FILE="$mf" bash scripts/install-proof.sh
           echo "Public install/docs and retained managed pair match $VERSION / $SOURCE." >> "$GITHUB_STEP_SUMMARY"
+      - name: Finalize the stage record after a cancellation
+        if: cancelled()
+        working-directory: public-guide
+        run: |
+          source scripts/stage-outcome.sh
+          stage_finalize_cancelled "$RUNNER_TEMP/stage-outcome/public-install.json"
       - name: Upload the per-stage outcome record
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -17,6 +17,11 @@
 #   stage_begin <id>; ...; stage_pass <id>
 #   stage_skip <id> <reason>                          # not_started with a reason
 #   (finalization runs from the EXIT trap that stage_init installs)
+#
+# When the runner cancels a job it can stop the operation before its trap
+# finalizes the record. A later `if: cancelled()` step then calls
+#   stage_finalize_cancelled <file>
+# which marks the running stage cancelled and the outcome cancelled.
 
 STAGE_CONTRACT="lastdb.operation.stages/v1"
 STAGE_FILE=""
@@ -85,7 +90,7 @@ _stage_finish() {
     set +e
     trap - INT TERM EXIT
     at="$(_stage_now)"
-    if [[ "$requested" == cancelled ]]; then
+    if [[ "$requested" == cancelled || "$requested" == cancelled-by-runner ]]; then
         outcome=cancelled
     elif [[ "$code" == 0 ]]; then
         outcome=passed
@@ -114,4 +119,12 @@ _stage_finish() {
         exit "$code"
     fi
     return 0
+}
+
+stage_finalize_cancelled() {
+    STAGE_FILE="$1"
+    [[ -f "$STAGE_FILE" ]] || return 0
+    [[ "$(jq -r .outcome "$STAGE_FILE")" == running ]] || return 0
+    STAGE_CURRENT="$(jq -r '[.stages[] | select(.status == "running") | .id][0] // ""' "$STAGE_FILE")"
+    _stage_finish cancelled-by-runner 130
 }
