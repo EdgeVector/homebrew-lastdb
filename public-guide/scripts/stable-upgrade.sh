@@ -1,16 +1,49 @@
 #!/usr/bin/env bash
 # Rehearse only on a disposable macOS runner. Both binaries are published builds.
 set -euo pipefail
+scenario="${SCENARIO:-upgrade}"
+# Expected stages are recorded before any of them runs (contract in stage-outcome.sh).
+source scripts/stage-outcome.sh
+if [[ "$scenario" == interim ]]; then
+    stage_spec='[
+  {"id":"clean-runner","criteria":["fresh Apple Silicon Actions host","no LastDB home or LaunchAgents"]},
+  {"id":"install","criteria":["tap formula installs","installed version identified"]},
+  {"id":"select-releases","criteria":["start release chosen from published releases","release archives match their published digests"]},
+  {"id":"previous-home","criteria":["older release service installed","first record and interrupted-Mac seed written"]},
+  {"id":"layout-refusal","criteria":["current daemon refuses the interim layout before opening the store","upgrade preflight refuses it","old service, records and file stay readable"]}
+]'
+else
+    stage_spec='[
+  {"id":"clean-runner","criteria":["fresh Apple Silicon Actions host","no LastDB home or LaunchAgents"]},
+  {"id":"install","criteria":["tap formula installs","installed version identified"]},
+  {"id":"select-releases","criteria":["previous stable and same-format start release chosen from published releases","release archives match their published digests"]},
+  {"id":"previous-home","criteria":["start release service installed","LastSecrets app installed and current","first record and interrupted-Mac seed written"]},
+  {"id":"upgrade","criteria":["lastdb upgrade moves the home to the target release","records, seed and LastSecrets stay readable at the same revision"]},
+  {"id":"retired-refusal","criteria":["upgrade to the retired 0.23.62 pair is refused","home stays readable"]},
+  {"id":"format-refusal","criteria":["upgrade across a home-format break is refused","home stays readable"]},
+  {"id":"rollback","criteria":["lastdb upgrade --rollback returns to the start release","records, seed and LastSecrets stay readable"]}
+]'
+fi
+stage_init "stable-upgrade-$scenario" "${STAGE_OUTCOME_FILE:-${RUNNER_TEMP:-/tmp}/stage-outcome/stable-upgrade-$scenario.json}" "$stage_spec"
+for key in VERSION SOURCE FORMULA FORMULA_COMMIT; do
+    [[ -z "${!key:-}" ]] || stage_target "$(tr '[:upper:]' '[:lower:]' <<< "$key")" "${!key}"
+done
+stage_begin clean-runner
 [[ ${GITHUB_ACTIONS:-} == true && $(uname -m) == arm64 && ! -e "$HOME/.lastdb" ]]
 for label in com.edgevector.lastdbd com.edgevector.lastdb-app-registry; do
     [[ ! -e "$HOME/Library/LaunchAgents/$label.plist" ]]
     if launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then exit 1; fi
 done
 exec </dev/null
+stage_pass clean-runner
 source scripts/quickstart-record.sh
 out="$(mktemp -d "$RUNNER_TEMP/stable-upgrade.XXXXXX")"
+stage_begin install
 brew install edgevector/lastdb/lastdb
 version="$(brew list --versions lastdb | awk '{print $2}')"
+stage_target installed_build "$version"
+stage_pass install
+stage_begin select-releases
 repo=EdgeVector/homebrew-lastdb
 asset=lastdb-aarch64-apple-darwin.tar.gz
 gh api "repos/$repo/releases?per_page=100" > "$out/releases.json"
@@ -51,7 +84,6 @@ if [[ "$previous_format" != "$current_format" ]]; then
     previous_cli="$(download_pair "$previous")"
     target_pair="$(dirname "$previous_cli")"
 fi
-scenario="${SCENARIO:-upgrade}"
 if [[ "$scenario" == interim ]]; then
     start_version=0.23.62
     gh api "repos/$repo/releases/tags/v$start_version" | jq -e '[.]' > "$out/releases.json"
@@ -64,6 +96,10 @@ if [[ "$scenario" == upgrade && "$version" != 0.23.66 && "$target_version" == "$
 fi
 unset GH_TOKEN
 [[ -x "$old" && -x "$(dirname "$old")/lastdbd" ]]
+stage_target from_version "$start_version"
+stage_target to_version "$target_version"
+stage_pass select-releases
+stage_begin previous-home
 "$old" service install --json
 export PATH="$HOME/.local/bin:$PATH"
 wait_for_release "$start_version"
@@ -76,6 +112,7 @@ if [[ "$scenario" != interim ]]; then
 fi
 write_first_record
 python3 scripts/interrupted-mac.py seed
+stage_pass previous-home
 verify_home() {
     wait_for_release "$1"
     read_first_record
@@ -84,6 +121,7 @@ verify_home() {
     lastdb app status lastsecrets --check --json | jq -e --arg r "$revision" '.[0] | .state == "current" and .installed_release == $r'
 }
 if [[ "$scenario" == interim ]]; then
+    stage_begin layout-refusal
     # The current daemon must refuse the old layout before opening the store.
     if "$target_pair/lastdbd" --data-dir "$HOME/.lastdb" > "$out/refusal" 2>&1; then exit 1; fi
     grep -F 'unsupported home layout' "$out/refusal"
@@ -94,9 +132,11 @@ if [[ "$scenario" == interim ]]; then
         jq -e '.result == "refused" and (.message | test("incompatible 0.23.62|different home format"))' "$out/preflight"
     fi
     verify_home "$start_version"
+    stage_pass layout-refusal
     echo "$version refused the interim layout. The old service, records and file remained readable." >> "$GITHUB_STEP_SUMMARY"
     exit 0
 fi
+stage_begin upgrade
 if [[ "$scenario" == interrupted ]]; then
     lastdb upgrade --pair "$target_pair" --json &
     updater=$!
@@ -109,21 +149,32 @@ else
     lastdb upgrade --pair "$target_pair" --json
 fi
 verify_home "$target_version"
+stage_pass upgrade "$start_version -> $target_version"
 if [[ -n "${retired:-}" ]]; then
+    stage_begin retired-refusal
     code=0
     lastdb upgrade --pair "$(dirname "$retired")" --json > "$out/preflight" || code=$?
     [[ $code == 2 ]]
     jq -e '.result == "refused" and (.message | test("incompatible 0.23.62|different home format"))' "$out/preflight"
     verify_home "$target_version"
+    stage_pass retired-refusal
+else
+    stage_skip retired-refusal "not applicable to this release pair"
 fi
 if [[ "$previous_format" != "$current_format" ]]; then
+    stage_begin format-refusal
     outcome=0
     lastdb upgrade --pair "$(brew --prefix lastdb)/bin" --json > "$out/refusal.json" || outcome=$?
     [[ $outcome -eq 2 ]]
     jq -e '.result == "refused" and (.message | contains("different home format"))' "$out/refusal.json"
     verify_home "$target_version"
+    stage_pass format-refusal "$previous_format -> $current_format"
     echo "Stable $target_version safely refused $version across formats $previous_format → $current_format. The original data and app remained readable." >> "$GITHUB_STEP_SUMMARY"
+else
+    stage_skip format-refusal "no home-format break between the previous and current stable"
 fi
+stage_begin rollback
 lastdb upgrade --rollback --json
 verify_home "$start_version"
+stage_pass rollback "$target_version -> $start_version"
 echo "Stable $start_version → $target_version → $start_version retained both records and LastSecrets at $revision." >> "$GITHUB_STEP_SUMMARY"

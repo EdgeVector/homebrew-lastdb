@@ -149,15 +149,34 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FORMULA: ${{ needs.identity.outputs.formula }}
+          VERSION: ${{ needs.identity.outputs.version }}
+          SOURCE: ${{ needs.identity.outputs.source }}
+          FORMULA_COMMIT: ${{ needs.identity.outputs.formula_commit }}
           HOMEBREW_NO_AUTO_UPDATE: '1'
           HOMEBREW_NO_INSTALL_CLEANUP: '1'
+          STAGE_OUTCOME_FILE: ${{ runner.temp }}/stage-outcome/upgrade-rollback.json
         run: |
           set -euo pipefail
           [[ "$(git rev-parse HEAD:Formula/lastdb.rb)" == "$FORMULA" ]]
           brew tap edgevector/lastdb "$GITHUB_WORKSPACE"
           cmp Formula/lastdb.rb "$(brew --repository edgevector/lastdb)/Formula/lastdb.rb"
           cd public-guide
+          # The script records each stage (lastdb.operation.stages/v1).
           SCENARIO=upgrade bash scripts/stable-upgrade.sh
+      - name: Finalize the stage record after a cancellation
+        if: cancelled()
+        working-directory: public-guide
+        run: |
+          source scripts/stage-outcome.sh
+          stage_finalize_cancelled "$RUNNER_TEMP/stage-outcome/upgrade-rollback.json"
+      - name: Upload the per-stage outcome record
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: upgrade-rollback-stages
+          path: ${{ runner.temp }}/stage-outcome/upgrade-rollback.json
+          if-no-files-found: warn
+          retention-days: 30
 
   dev-operations:
     needs: identity

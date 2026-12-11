@@ -11,6 +11,27 @@ import time
 from types import SimpleNamespace
 
 from released_operation_identity import legacy_member_version
+from stage_outcome import StageRecord
+
+# Stage ids and the criteria each evaluates (contract lastdb.operation.stages/v1).
+STAGES = {
+    "publisher": (
+        ("start-node", ["synthetic relay and released publisher node start on this Mac"]),
+        ("publish-invite", ["recipient runs the same Homebrew version", "database, schema and first record written",
+                            "read grant and share link sent as an age-encrypted invitation"]),
+        ("initial-snapshot", ["first relay entry exists", "bounded relay snapshot packed with its checksum"]),
+        ("later-edit", ["recipient acknowledged it is offline", "edit written and reaches a later relay entry"]),
+        ("latest-snapshot", ["updated bounded relay snapshot packed", "commit marker sent"]),
+        ("recipient-caught-up", ["recipient acknowledged its final catch-up"]),
+    ),
+    "recipient": (
+        ("start-node", ["synthetic relay and released recipient node start on this Mac", "contact sent"]),
+        ("accept-invite", ["invitation decrypted", "initial snapshot checksum verified and imported",
+                           "invite opens the same database", "first record read", "publisher log readable"]),
+        ("stay-offline", ["relay stopped and offline acknowledged", "value unchanged while offline"]),
+        ("catch-up", ["updated snapshot checksum verified and imported", "publisher's edit read after reconnect"]),
+    ),
+}
 
 PAIR_PORT = 42137
 MAX_ARCHIVE_BYTES = 8 * 1024 * 1024
@@ -96,6 +117,22 @@ def download_handoff(root, filename):
 def main():
     role = sys.argv[1]
     root, prefix, version, revision, binary = Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], sys.argv[5], Path(sys.argv[6])
+    stages = StageRecord(os.environ.get("STAGE_OUTCOME_FILE") or None, "two-mac-synthetic-" + role, STAGES[role],
+                         "ephemeral hosted runner; synthetic relay and homes are temporary")
+    stages.cleanup("not_applicable", "ephemeral hosted runner; synthetic relay and homes are temporary")
+    stages.target("version", version)
+    stages.target("source", revision)
+    stages.target("formula_commit", os.environ.get("FORMULA_COMMIT", ""))
+    stages.begin("start-node")
+    try:
+        run(role, root, prefix, version, revision, binary, stages)
+    except BaseException as error:
+        stages.finish("failed", 1, "stopped: " + type(error).__name__)
+        raise
+    stages.finish("passed", 0)
+
+
+def run(role, root, prefix, version, revision, binary, stages):
     root, prefix, binary = root.resolve(), prefix.resolve(), binary.resolve()
     root.mkdir(parents=True, exist_ok=True)
     engine = Path(os.environ["GITHUB_WORKSPACE"]) / "engine"
@@ -125,6 +162,8 @@ def main():
             peer = shared.Member("publisher", args, root)
             legacy_member_version(peer, version)
             peer.start()
+            stages.passed("start-node")
+            stages.begin("publish-invite")
             contact = download_handoff(root, "contact.json")
             if contact["version"] != version:
                 raise RuntimeError("Homebrew version changed between the two runners")
@@ -149,9 +188,13 @@ def main():
                 "final": hashlib.sha256(second.encode()).hexdigest(),
             }).encode()
             (root / "invite.age").write_bytes(age(["-r", contact["address"]], envelope))
+            stages.passed("publish-invite")
+            stages.begin("initial-snapshot")
             shared.wait("publisher's first relay entry",
                         lambda: stream_head(relay, peer, peer.db) > 0)
             pack_snapshot(relay, root / "relay-initial.tar.gz")
+            stages.passed("initial-snapshot")
+            stages.begin("later-edit")
 
             wait_file(root / "offline.json", "recipient offline acknowledgement")
             previous = stream_head(relay, peer, peer.db)
@@ -164,9 +207,14 @@ def main():
                         lambda: stream_head(relay, peer, peer.db) > previous)
             shared.wait("publisher's final local value",
                         lambda: current() == hashlib.sha256(second.encode()).hexdigest())
+            stages.passed("later-edit")
+            stages.begin("latest-snapshot")
             pack_snapshot(relay, root / "relay-latest.tar.gz")
             atomic_json(root / "committed.json", {"committed": True})
+            stages.passed("latest-snapshot")
+            stages.begin("recipient-caught-up")
             wait_file(root / "recipient-done.json", "recipient final catch-up acknowledgement")
+            stages.passed("recipient-caught-up")
             print("Two physical Macs exchanged initial and updated encrypted relay snapshots.", flush=True)
 
         elif role == "recipient":
@@ -179,6 +227,8 @@ def main():
             legacy_member_version(peer, version)
             peer.start()
             atomic_json(root / "contact.json", {"key": peer.key, "address": address, "version": version})
+            stages.passed("start-node")
+            stages.begin("accept-invite")
             wait_file(root / "invite.age", "encrypted invitation")
             envelope = json.loads(age(["-d", "-i", str(private_key)], (root / "invite.age").read_bytes()))
             wait_file(root / "relay-initial.tar.gz", "initial synthetic relay state")
@@ -196,15 +246,20 @@ def main():
                                        "device_id": envelope["device"], "from_seq": 1, "limit": 1,
                                    })
             shared.require(status == 200, f"initial publisher log read returned HTTP {status}")
+            stages.passed("accept-invite")
+            stages.begin("stay-offline")
             relay.stop()
             atomic_json(root / "offline.json", {"offline": True})
             wait_file(root / "relay-latest.tar.gz", "updated synthetic relay state")
             wait_file(root / "relay-latest.tar.gz.sha256", "updated relay checksum")
             wait_file(root / "committed.json", "publisher commit marker")
             shared.require(current() == envelope["initial"], "offline recipient changed before reconnect")
+            stages.passed("stay-offline")
+            stages.begin("catch-up")
             import_snapshot(relay, root / "relay-latest.tar.gz")
             relay.start()
             shared.wait("publisher's edit after reconnect", lambda: current() == envelope["final"])
+            stages.passed("catch-up")
             atomic_json(root / "recipient-done.json", {"caught_up": True})
             print("Recipient Mac stayed offline, then caught up from the publisher's newer relay snapshot.",
                   flush=True)
