@@ -172,10 +172,14 @@ jobs:
       - name: Finalize the stage record of a stopped participant
         if: failure() || cancelled()
         env:
-          OUTCOME: ${{ cancelled() && 'cancelled' || 'failed' }}
+          # job.status is cancelled or failure here; the record names it cancelled or failed.
+          JOB_STATUS: ${{ job.status }}
+          ROLE: ${{ matrix.role }}
         run: |
+          outcome=failed
+          [[ "$JOB_STATUS" == cancelled ]] && outcome=cancelled
           python3 public-guide/scripts/stage_outcome.py finalize \
-            "$RUNNER_TEMP/stage-outcome/two-mac-synthetic-${{ matrix.role }}.json" "$OUTCOME"
+            "$RUNNER_TEMP/stage-outcome/two-mac-synthetic-$ROLE.json" "$outcome"
       - name: Upload the per-stage outcome record
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
