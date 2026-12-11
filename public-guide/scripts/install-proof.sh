@@ -16,7 +16,7 @@ stage_init public-install "${STAGE_OUTCOME_FILE:-${RUNNER_TEMP:-/tmp}/stage-outc
   {"id":"restart","criteria":["bootstrap formula removed","retained managed binary present","published resume command restores the same release","both records read back after restart"]},
   {"id":"retained-binaries","criteria":["retained lastdb and lastdbd match the release manifest","daemon build equals the frozen version","Homebrew formula is no longer installed"]}
 ]'
-for key in VERSION SOURCE FORMULA ARCHIVE MANIFEST; do
+for key in VERSION SOURCE FORMULA FORMULA_COMMIT ARCHIVE MANIFEST; do
     [[ -z "${!key:-}" ]] || stage_target "$(tr '[:upper:]' '[:lower:]' <<< "$key")" "${!key}"
 done
 stage_begin clean-runner

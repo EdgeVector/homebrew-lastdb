@@ -18,6 +18,7 @@ jobs:
       version: ${{ steps.freeze.outputs.version }}
       source: ${{ steps.freeze.outputs.source }}
       formula: ${{ steps.freeze.outputs.formula }}
+      formula_commit: ${{ steps.freeze.outputs.formula_commit }}
       archive: ${{ steps.freeze.outputs.archive }}
       manifest: ${{ steps.freeze.outputs.manifest }}
       stable: ${{ steps.freeze.outputs.stable }}
@@ -36,6 +37,9 @@ jobs:
           archive="$(sed -nE 's/^  sha256 "([a-f0-9]{64})"$/\1/p' Formula/lastdb.rb)"
           url="$(sed -nE 's/^  url "([^"]+)"$/\1/p' Formula/lastdb.rb)"
           formula="$(git rev-parse HEAD:Formula/lastdb.rb)"
+          # The promotion commit that last changed the formula names the release in tap history.
+          formula_commit="$(git log -1 --format=%H -- Formula/lastdb.rb)"
+          [[ "$(git rev-parse "$formula_commit:Formula/lastdb.rb")" == "$formula" ]]
           [[ -n "$version" && -n "$archive" ]]
           tag="v$version"
           [[ "$url" == "https://github.com/EdgeVector/homebrew-lastdb/releases/download/$tag/lastdb-aarch64-apple-darwin.tar.gz" ]]
@@ -67,6 +71,7 @@ jobs:
             echo "version=$version"
             echo "source=$source"
             echo "formula=$formula"
+            echo "formula_commit=$formula_commit"
             echo "archive=$archive"
             echo "manifest=$manifest"
             echo "stable=$stable"
@@ -91,6 +96,7 @@ jobs:
           VERSION: ${{ needs.identity.outputs.version }}
           SOURCE: ${{ needs.identity.outputs.source }}
           FORMULA: ${{ needs.identity.outputs.formula }}
+          FORMULA_COMMIT: ${{ needs.identity.outputs.formula_commit }}
           ARCHIVE: ${{ needs.identity.outputs.archive }}
           MANIFEST: ${{ needs.identity.outputs.manifest }}
           CHECK_PUBLIC_SITE: 'true'

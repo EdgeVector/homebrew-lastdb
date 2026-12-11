@@ -43,7 +43,8 @@ of each stage instead of one aggregate job conclusion.
 - `outcome` is `running` until the record is finalized; a reader must treat an
   unfinalized record as unknown.
 - `producer` names the repository, workflow ref and SHA, run id, run attempt and
-  job; `target` names the frozen version, source, formula, archive, manifest,
+  job; `target` names the frozen version, source, formula blob, formula commit
+  (the promotion commit that last changed `Formula/lastdb.rb`), archive, manifest,
   the installed build and each app revision. A reader verifies the producer
   fields against the provider's own run and artifact metadata; the record cannot
   authenticate itself.
