@@ -1,4 +1,4 @@
-import { connect } from '@lastdb/app-sdk';
+import { connect, PermissionDeniedError } from '@lastdb/app-sdk';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -8,9 +8,9 @@ import { setTimeout as pause } from 'node:timers/promises';
 async function participant(action) {
   const database = process.env.LASTDB_DEV_DATABASE_ID;
   if (!database || !process.env.LASTDB_SOCKET_PATH) throw Error('Use a dev org session');
-  const db = await connect({ appId: 'devdemo' });
+  const db = connect({ appId: 'devdemo' });
   const item = { database, schema: 'devdemo/Note', key: { hash: 'note' } };
-  if (action === 'declare') return db.databases({
+  if (action === 'declare') return db.databasesDeclareSchemaAction({
     database, action: 'declare_schema', app_id: 'devdemo',
     schema: {
       name: 'Note', descriptive_name: 'Note', purpose_statement: 'Share a note.',
@@ -19,15 +19,15 @@ async function participant(action) {
     }
   });
   if (action === 'read') {
-    const [result] = await db.read([item]);
-    if (!result.records) throw Error(JSON.stringify(result.error));
+    const { results: [result] } = await db.read({ reads: [item] });
+    if (!('records' in result)) throw Error(JSON.stringify(result));
     return result.records;
   }
   if (action !== 'write') throw Error('Unknown action');
   try {
-    return await db.write([{ ...item, op: 'create', record: { text: 'Hello from the writer' } }]);
+    return await db.write({ mutations: [{ ...item, op: 'create', record: { text: 'Hello from the writer' } }] });
   } catch (error) {
-    if (error.status === 403 && error.message.includes('no permission to write')) return { denied: true };
+    if (error instanceof PermissionDeniedError) return { denied: true };
     throw error;
   }
 }
