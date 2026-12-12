@@ -32,7 +32,7 @@ export const OPERATION_COMMANDS = {
   printf 'Recovery phrase: ' >&2
   read -rs PHRASE
   printf '\\n' >&2
-  printf '%s' "$PHRASE" | lastdb backup restore --recovery-phrase-stdin --env prod --into "$HOME/.lastdb-recovered" --json
+  printf '%s' "$PHRASE" | lastdb cloud restore --recovery-phrase-stdin --env prod --into "$HOME/.lastdb-recovered" --json
 )`,
   restore: `read -s RECOVERY_PHRASE\nprintf '\\n'\nprintf '%s' "$RECOVERY_PHRASE" | lastdb --data-dir "$HOME/.lastdb" cloud restore --recovery-phrase-stdin --into "$HOME/.lastdb-recovered"\nunset RECOVERY_PHRASE`,
   stopFreshServices: `(
