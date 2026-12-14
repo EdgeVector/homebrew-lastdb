@@ -7,9 +7,9 @@ class Folddb < Formula
   # only aarch64-apple-darwin. Keep url/sha256 at the top level so `brew tap`
   # and `brew info` load cleanly on every platform, while `depends_on` refuses
   # Intel Macs and Linux with Homebrew's native architecture/OS errors.
-  url "https://github.com/EdgeVector/homebrew-lastdb/releases/download/v0.23.104/lastdb-aarch64-apple-darwin.tar.gz"
-  version "0.23.104"
-  sha256 "2a627f4a569b64f123de45681277455a9fdf989e0618ab5787ef5457d7de744b"
+  url "https://github.com/EdgeVector/homebrew-lastdb/releases/download/v0.23.105/lastdb-aarch64-apple-darwin.tar.gz"
+  version "0.23.105"
+  sha256 "0a529f87bc83fab6ff4f9ff9d18738e6eedc48b21adabf1718391baa5ca48d7a"
   license "Apache-2.0"
 
   depends_on arch: :arm64
@@ -35,11 +35,10 @@ class Folddb < Formula
       See compatible apps with lastdb app list. Pick a name from the first column. For example:
            lastdb setup --app lastsecrets --non-interactive --json
 
-      If LastDB already runs through `brew services`, do not stop it. This
-      formula has no service block, so run this once instead. It keeps the
-      same job and the same home, and points the job at the self-updating
-      copy (the daemon must be running):
-           lastdb service adopt --label homebrew.mxcl.lastdb
+      If LastDB already runs through `brew services`, stop that job first.
+      This formula has no service block. The home and its data stay:
+           brew services stop lastdb
+           lastdb setup --non-interactive --json
       After that, do not use `brew services` for LastDB.
 
       After that, LastDB updates itself. Check for an update, or install one
