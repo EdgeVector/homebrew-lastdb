@@ -35,6 +35,9 @@ jobs:
           brew install age
           python -m pip install cryptography
           cargo build --locked -p reference_relay --bin reference_relay
+          if [[ -f scripts/operations/frame_tool.py ]]; then
+            cargo build --locked -p relay_protocol --features frame-tool --bin frame-tool
+          fi
       - name: Start the participant with its own physical Mac home
         env:
           ROLE: ${{ matrix.role }}
@@ -163,7 +166,7 @@ jobs:
       - name: Require the actual participant operation to finish
         run: |
           set -euo pipefail
-          for attempt in {1..120}; do
+          for _ in {1..120}; do
             if [[ -f "$ALPHA_PAIR_ROOT/worker.exit" ]]; then break; fi
             sleep 3
           done

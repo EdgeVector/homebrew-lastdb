@@ -11,6 +11,7 @@ import time
 from types import SimpleNamespace
 
 from released_operation_identity import legacy_member_version
+from released_relay import prepare_relay
 from stage_outcome import StageRecord
 
 # Stage ids and the criteria each evaluates (contract lastdb.operation.stages/v1).
@@ -135,7 +136,9 @@ def main():
 def run(role, root, prefix, version, revision, binary, stages):
     root, prefix, binary = root.resolve(), prefix.resolve(), binary.resolve()
     root.mkdir(parents=True, exist_ok=True)
-    engine = Path(os.environ["GITHUB_WORKSPACE"]) / "engine"
+    engine = (Path(os.environ["GITHUB_WORKSPACE"]) / "engine").resolve()
+    log_read = prepare_relay(engine, revision, binary)
+    legacy = log_read == "/relay/v1/log/read"
     sys.path[:0] = [str(engine / "scripts" / "operations"), str(engine / "scripts")]
     import shared_database_proof as shared
     import v1_records as v1
@@ -149,6 +152,12 @@ def run(role, root, prefix, version, revision, binary, stages):
     relay = configure_relay(binary, relay_root)
     peer = None
 
+    def write(item):
+        if legacy:
+            return peer.post("/v1/write", {"mutations": [item]})
+        # The current contract moves the database from the item to the request.
+        return peer.post(v1.contract.route("write")["path"], v1.contract.write_request([item]))
+
     def current():
         try:
             row = peer.row("sample")
@@ -159,14 +168,15 @@ def run(role, root, prefix, version, revision, binary, stages):
     try:
         if role == "publisher":
             relay.start()
-            peer = shared.Member("publisher", args, root)
+            # Member enables local relay publication only for the release's owner role.
+            peer = shared.Member("publisher" if legacy else "owner", args, root)
             legacy_member_version(peer, version)
             peer.start()
             stages.passed("start-node")
             stages.begin("publish-invite")
             contact = download_handoff(root, "contact.json")
-            if contact["version"] != version:
-                raise RuntimeError("Homebrew version changed between the two runners")
+            if contact["version"] != version or contact["source"] != revision:
+                raise RuntimeError("Homebrew release changed between the two runners")
             peer.db = peer.act(action="create", name="synthetic-two-mac")["database"]["id"]
             schema = shared.definition(shared.SCHEMA, "Hash", ["id", "note"])
             schema.pop("source", None)
@@ -174,11 +184,11 @@ def run(role, root, prefix, version, revision, binary, stages):
             first, second = os.urandom(32).hex(), os.urandom(32).hex()
             item = v1.create_item(shared.SCHEMA, {"hash": "sample"},
                                   {"id": "sample", "note": first}, database=peer.db)
-            status, reply = peer.post("/v1/write", {"mutations": [item]})
+            status, reply = write(item)
             shared.require(status == 200 and reply.get("written") == 1, "publisher sample write failed")
             expires = int(time.time() * 1000) + 900_000
-            peer.act(action="grant", database=peer.db, grantee=contact["key"], role="read",
-                     until_ms=expires)
+            grant = peer.act(action="grant", database=peer.db, grantee=contact["key"], role="read",
+                             until_ms=expires)
             link = peer.act(action="share_link", database=peer.db)["link"]
             own_device = signer(peer, peer.db).device_id()
             envelope = json.dumps({
@@ -190,6 +200,11 @@ def run(role, root, prefix, version, revision, binary, stages):
             (root / "invite.age").write_bytes(age(["-r", contact["address"]], envelope))
             stages.passed("publish-invite")
             stages.begin("initial-snapshot")
+            if not legacy:
+                # A nonzero stream head alone could belong to an earlier schema or data entry.
+                shared.wait("read grant published to the relay", lambda: peer.act(
+                    action="publication_status", database=peer.db, entry_id=grant["entry_id"],
+                    seq=grant["seq"])["status"] == "published")
             shared.wait("publisher's first relay entry",
                         lambda: stream_head(relay, peer, peer.db) > 0)
             pack_snapshot(relay, root / "relay-initial.tar.gz")
@@ -201,7 +216,7 @@ def run(role, root, prefix, version, revision, binary, stages):
             row = peer.row("sample")
             edited = v1.replace_item(shared.SCHEMA, {"hash": "sample"},
                                      {"id": "sample", "note": second}, row["revision"], database=peer.db)
-            status, reply = peer.post("/v1/write", {"mutations": [edited]})
+            status, reply = write(edited)
             shared.require(status == 200 and reply.get("written") == 1, "publisher edit failed")
             shared.wait("publisher's later relay entry",
                         lambda: stream_head(relay, peer, peer.db) > previous)
@@ -226,7 +241,8 @@ def run(role, root, prefix, version, revision, binary, stages):
             peer = shared.Member("recipient", args, root)
             legacy_member_version(peer, version)
             peer.start()
-            atomic_json(root / "contact.json", {"key": peer.key, "address": address, "version": version})
+            atomic_json(root / "contact.json", {"key": peer.key, "address": address,
+                                                "version": version, "source": revision})
             stages.passed("start-node")
             stages.begin("accept-invite")
             wait_file(root / "invite.age", "encrypted invitation")
@@ -240,12 +256,12 @@ def run(role, root, prefix, version, revision, binary, stages):
             accepted = peer.act(action="accept", link=envelope["link"])["database"]["id"]
             shared.require(accepted == peer.db, "invite opened a different synthetic database")
             shared.wait("first record on recipient Mac", lambda: current() == envelope["initial"])
-            status, _ = relay_post(relay, signer(peer, peer.db), peer.db, node_hex(peer),
-                                   "/relay/v1/log/read", {
-                                       "database_id": peer.db, "writer_key": envelope["publisher"],
-                                       "device_id": envelope["device"], "from_seq": 1, "limit": 1,
-                                   })
+            stream = ({"writer_key": envelope["publisher"], "device_id": envelope["device"]} if legacy
+                      else {"signer": envelope["publisher"], "stream": envelope["device"]})
+            status, answer = relay_post(relay, signer(peer, peer.db), peer.db, node_hex(peer), log_read,
+                                        {"database_id": peer.db, **stream, "from_seq": 1, "limit": 1})
             shared.require(status == 200, f"initial publisher log read returned HTTP {status}")
+            shared.require(answer.get("entries"), "initial publisher log was empty")
             stages.passed("accept-invite")
             stages.begin("stay-offline")
             relay.stop()

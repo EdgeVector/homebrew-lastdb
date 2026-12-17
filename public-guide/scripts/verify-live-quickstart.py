@@ -2,6 +2,7 @@
 from html.parser import HTMLParser
 import json
 import os
+import re
 import sys
 import subprocess
 import time
@@ -35,10 +36,19 @@ def fetch(path):
 
 
 commands = json.loads(sys.argv[1])
+
+
 def example_commands():
-    source = """import { SCHEMA_DECLARE, WRITE_CREATE, READ_ONE, CLI_READ_ONE } from './src/content/apiExamples.js';
-console.log(JSON.stringify([SCHEMA_DECLARE, WRITE_CREATE, READ_ONE, CLI_READ_ONE]));"""
-    return json.loads(subprocess.check_output(["node", "--input-type=module", "-e", source], text=True))
+    version = os.environ.get("VERSION", "")
+    if not re.fullmatch(r"0\.(23|24)\.[0-9]+", version):
+        raise SystemExit("An exact reviewed release version is required to verify the public guide")
+    prefix = "LEGACY_" if version.startswith("0.23.") else ""
+    source = """import * as api from './src/content/apiExamples.js';
+const names = ["SCHEMA_DECLARE", "WRITE_CREATE", "READ_ONE", "CLI_READ_ONE"];
+const examples = names.map(name => api[process.argv[1] + name]);
+if (examples.some(value => typeof value !== 'string' || !value)) process.exit(1);
+console.log(JSON.stringify(examples));"""
+    return json.loads(subprocess.check_output(["node", "--input-type=module", "-e", source, prefix], text=True))
 
 
 examples = example_commands()
@@ -53,7 +63,8 @@ while True:
         developer = Blocks()
         developer.feed(fetch("developer"))
         for index, example in enumerate(examples):
-            if example not in developer.blocks or example not in guide:
+            if (example not in developer.blocks or example not in guide
+                    or (index != 2 and example not in page.blocks)):
                 missing.append(f"developer example {index + 1}")
         if not missing:
             break

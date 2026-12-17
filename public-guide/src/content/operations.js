@@ -8,8 +8,7 @@ export function setupAppCommand(name, next = false) {
 
 export const QUICKSTART_CLAIM = 'Install LastDB, write your first record and read it back in under one minute.';
 
-// Reviewed against LastDB 9ec213326 (setup.rs and dependency_install.rs).
-export const APP_DEPENDENCY_NOTE = 'An app may require other apps. If setup returns needs_dependency_approval, review app.plan and repeat the same command with --accept-dependency-plan followed by the returned app.accept_dependency_plan hash. This approves that exact plan. If it changes, review the new plan before approving it. --non-interactive does not approve dependency changes.';
+export const APP_DEPENDENCY_NOTE = 'Naming an app in setup also installs its required dependencies. Review the app and its dependencies before you run the command. Use --exclude-app NAME to refuse an app anywhere in that list.';
 
 export const QUICKSTART = {
   install: 'brew install edgevector/lastdb/lastdb && lastdb setup --non-interactive --json',

@@ -37,12 +37,23 @@ def setup():
 
 def call(operation, body, interrupt=False):
     status = json.loads(subprocess.check_output(["lastdb", "status", "--json"]))
+    if not status["running"]:
+        raise RuntimeError("No running LastDB service")
+    version = status["daemon_build"]
+    if version.startswith("0.23."):
+        prefix = "/v1/"
+    elif version.startswith("0.24."):
+        prefix = "/app/v6/"
+        if operation == "read":
+            body = {"reads": [dict(row, kind="key") for row in body["reads"]]}
+    else:
+        raise RuntimeError(f"Unreviewed LastDB build: {version}")
     c = http.client.HTTPConnection("localhost", timeout=30)
     c.sock = socket.socket(socket.AF_UNIX)
     c.sock.settimeout(30)
     c.sock.connect(status["socket"])
     try:
-        c.request("POST", "/v1/" + operation, json.dumps(body), {"Content-Type": "application/json"})
+        c.request("POST", prefix + operation, json.dumps(body), {"Content-Type": "application/json"})
         if interrupt:
             subprocess.run(["launchctl", "kill", "SIGKILL", f"gui/{os.getuid()}/com.edgevector.lastdbd"],
                            check=True)

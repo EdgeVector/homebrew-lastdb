@@ -27,6 +27,9 @@ jobs:
         run: |
           python -m pip install cryptography
           cargo build --locked -p reference_relay --bin reference_relay --bin entry_audit
+          if [[ -f scripts/operations/frame_tool.py ]]; then
+            cargo build --locked -p relay_protocol --features frame-tool --bin frame-tool
+          fi
       - name: Run released binaries against bounded synthetic relay
         env:
           RELEASE_SHA: ${{ steps.release.outputs.sha }}
@@ -58,6 +61,7 @@ jobs:
           python3 scripts/interrupted-mac.py setup
           source scripts/quickstart-record.sh
           out="$(mktemp -d "$RUNNER_TEMP/notes.XXXXXX")"
+          [[ -d "$out" ]]
           write_first_record
           python3 scripts/interrupted-mac.py crash
           read_first_record
@@ -67,9 +71,10 @@ jobs:
           set -euo pipefail
           dir="$(mktemp -d /private/tmp/notes.XXXXXX)"
           cp public-guide/public/examples/shared-notes.mjs "$dir/"
+          sdk=$(jq -er 'select(.name == "@lastdb/app-sdk") | .version | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' engine/lastdb_app_sdk/package.json)
           cd "$dir"
           npm init -y
-          npm install https://github.com/EdgeVector/lastdb/releases/download/sdk-v0.25.0/lastdb-app-sdk-0.25.0.tgz
+          npm install --ignore-scripts --no-audit --no-fund "https://github.com/EdgeVector/lastdb/releases/download/sdk-v${sdk}/lastdb-app-sdk-${sdk}.tgz"
           node shared-notes.mjs
 
   two-mac-synthetic:

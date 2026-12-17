@@ -4,6 +4,7 @@ import os
 import sys
 
 from released_operation_identity import operation_version_arguments
+from released_relay import prepare_relay
 
 
 def main():
@@ -13,10 +14,9 @@ def main():
     cli, daemon = prefix / "bin" / "lastdb", prefix / "bin" / "lastdbd"
     revision = os.environ["RELEASE_SHA"]
     version = os.environ["RELEASE_VERSION"]
-    if not binary.is_file() or not cli.is_file() or not daemon.is_file():
-        raise FileNotFoundError("release binaries or reference_relay are missing")
-    if len(revision) != 40:
-        raise ValueError("invalid source revision")
+    if not cli.is_file() or not daemon.is_file():
+        raise FileNotFoundError("release binaries are missing")
+    prepare_relay(engine, revision, binary)
     print(f"Selected release version={version} source={revision}", flush=True)
     output.mkdir(parents=True, exist_ok=True)
     sys.path[:0] = [str(engine / "scripts" / "operations"), str(engine / "scripts")]
@@ -43,8 +43,8 @@ def main():
 
     version_arguments = operation_version_arguments(shared, "Member", version)
     relay = Relay(binary, shared_root)
-    relay.start()
     try:
+        relay.start()
         sys.argv = [
             str(engine / "scripts/operations/shared_database_proof.py"),
             "--daemon", str(daemon), "--cli", str(cli), "--relay-url", relay.url,
