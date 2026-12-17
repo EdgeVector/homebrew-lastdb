@@ -42,6 +42,7 @@ stage_begin install
 brew install edgevector/lastdb/lastdb
 version="$(brew list --versions lastdb | awk '{print $2}')"
 stage_target installed_build "$version"
+[[ -z "${VERSION:-}" || "$version" == "$VERSION" ]]
 stage_pass install
 stage_begin select-releases
 repo=EdgeVector/homebrew-lastdb
@@ -70,7 +71,8 @@ download_pair() {
 }
 start_version="$previous"
 target_version="$version"
-target_pair="$(brew --prefix lastdb)/bin"
+formula_pair="$(brew --prefix lastdb)/bin"
+target_pair="$formula_pair"
 previous_format="$(format "$previous")"
 current_format="$(format "$version")"
 if [[ "$previous_format" != "$current_format" ]]; then
@@ -87,7 +89,8 @@ fi
 if [[ "$scenario" == interim ]]; then
     start_version=0.23.62
     gh api "repos/$repo/releases/tags/v$start_version" | jq -e '[.]' > "$out/releases.json"
-    target_pair="$(brew --prefix lastdb)/bin"
+    target_version="$version"
+    target_pair="$formula_pair"
 fi
 old="$(download_pair "$start_version")"
 if [[ "$scenario" == upgrade && "$version" != 0.23.66 && "$target_version" == "$version" ]]; then
@@ -95,6 +98,18 @@ if [[ "$scenario" == upgrade && "$version" != 0.23.66 && "$target_version" == "$
     retired="$(download_pair 0.23.62)"
 fi
 unset GH_TOKEN
+# Confirm the advertised format against the actual daemon. Newer builds can
+# report a second line giving the minimum reader for that writer format.
+check_format() {
+    local accepted
+    accepted="$("$1/lastdbd" --accepted-home-format)"
+    [[ "${accepted%%$'\n'*}" == "format=$2" ]]
+}
+check_format "$formula_pair" "$current_format"
+if [[ "$scenario" != interim ]]; then
+    check_format "$(dirname "$old")" "$previous_format"
+    check_format "$target_pair" "$previous_format"
+fi
 [[ -x "$old" && -x "$(dirname "$old")/lastdbd" ]]
 stage_target from_version "$start_version"
 stage_target to_version "$target_version"
@@ -108,7 +123,7 @@ wait_for_release "$start_version"
 revision=
 if [[ "$scenario" != interim ]]; then
     "$old" app install lastsecrets --accept-install --json > "$out/app.json"
-    revision="$(lastdb app status lastsecrets --check --json | jq -er '.[0] | select(.state == "current") | .installed_release')"
+    revision="$(release_app_revision lastsecrets)"
 fi
 write_first_record
 python3 scripts/interrupted-mac.py seed
@@ -118,7 +133,27 @@ verify_home() {
     read_first_record
     python3 scripts/interrupted-mac.py verify
     [[ "$scenario" == interim ]] && return 0
-    lastdb app status lastsecrets --check --json | jq -e --arg r "$revision" '.[0] | .state == "current" and .installed_release == $r'
+    [[ "$(release_app_revision lastsecrets)" == "$revision" ]]
+}
+# Require the invoking updater's specific refusal code and a matching home
+# format diagnosis. Exit 2 from a current CLI would be a parser error.
+refuse_pair() {
+    local cli="$1" build="$2" pair="$3" output="$4" expected reason before code=0
+    case "$build" in
+        0.23.*)
+            expected=2
+            reason='incompatible 0\.23\.62 home layout|different home format' ;;
+        0.24.*)
+            expected=6
+            reason='of an older home format|this home needs home format [0-9]+ or newer|this build stores home format [0-9]+ or newer' ;;
+        *) echo "Unreviewed updater: $build" >&2; return 1 ;;
+    esac
+    before="$(readlink "$HOME/.lastdb/current")"
+    "$cli" upgrade --pair "$pair" --json > "$output" || code=$?
+    [[ $code == "$expected" ]]
+    jq -e --argjson code "$expected" --arg reason "$reason" '
+        .exit_code == $code and .result == "refused" and (.message | test($reason))' "$output"
+    [[ "$(readlink "$HOME/.lastdb/current")" == "$before" ]]
 }
 if [[ "$scenario" == interim ]]; then
     stage_begin layout-refusal
@@ -126,10 +161,7 @@ if [[ "$scenario" == interim ]]; then
     if "$target_pair/lastdbd" --data-dir "$HOME/.lastdb" > "$out/refusal" 2>&1; then exit 1; fi
     grep -F 'unsupported home layout' "$out/refusal"
     if [[ "$version" != 0.23.66 ]]; then
-        code=0
-        "$target_pair/lastdb" upgrade --pair "$target_pair" --json > "$out/preflight" || code=$?
-        [[ $code == 2 ]]
-        jq -e '.result == "refused" and (.message | test("incompatible 0.23.62|different home format"))' "$out/preflight"
+        refuse_pair "$target_pair/lastdb" "$version" "$target_pair" "$out/preflight"
     fi
     verify_home "$start_version"
     stage_pass layout-refusal
@@ -152,10 +184,7 @@ verify_home "$target_version"
 stage_pass upgrade "$start_version -> $target_version"
 if [[ -n "${retired:-}" ]]; then
     stage_begin retired-refusal
-    code=0
-    lastdb upgrade --pair "$(dirname "$retired")" --json > "$out/preflight" || code=$?
-    [[ $code == 2 ]]
-    jq -e '.result == "refused" and (.message | test("incompatible 0.23.62|different home format"))' "$out/preflight"
+    refuse_pair lastdb "$target_version" "$(dirname "$retired")" "$out/preflight"
     verify_home "$target_version"
     stage_pass retired-refusal
 else
@@ -163,11 +192,13 @@ else
 fi
 if [[ "$previous_format" != "$current_format" ]]; then
     stage_begin format-refusal
-    outcome=0
-    lastdb upgrade --pair "$(brew --prefix lastdb)/bin" --json > "$out/refusal.json" || outcome=$?
-    [[ $outcome -eq 2 ]]
-    jq -e '.result == "refused" and (.message | contains("different home format"))' "$out/refusal.json"
+    refuse_pair lastdb "$target_version" "$formula_pair" "$out/refusal.json"
     verify_home "$target_version"
+    if [[ "$target_version" == 0.23.* && "$version" == 0.24.* ]]; then
+        # Also exercise the new updater against the still-running stable home.
+        refuse_pair "$formula_pair/lastdb" "$version" "$formula_pair" "$out/current-refusal.json"
+        verify_home "$target_version"
+    fi
     stage_pass format-refusal "$previous_format -> $current_format"
     echo "Stable $target_version safely refused $version across formats $previous_format → $current_format. The original data and app remained readable." >> "$GITHUB_STEP_SUMMARY"
 else

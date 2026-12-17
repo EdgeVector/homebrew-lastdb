@@ -88,10 +88,7 @@ stage_begin apps
 for app in lastsecrets brain; do
     start=$SECONDS
     cmd="${app_command/--app lastsecrets/--app $app}"
-    bash -c "$cmd" > "$out/$app.json"
-    rev="$(jq -er --arg app "$app" 'select(.ready and .app.id == $app and .app.state == "ready") | .app.revision' "$out/$app.json")"
-    bash -c 'lastdb app status "$1" --check --json' _ "$app" |
-        jq -e --arg rev "$rev" '.[0] | .state == "current" and .installed_release == $rev'
+    rev="$(verify_release_app "$app" "$out/$app.json" "$cmd")"
     echo "$app ready in $((SECONDS - start))s at $rev." >> "$GITHUB_STEP_SUMMARY"
     stage_target "app_$app" "$rev"
 done

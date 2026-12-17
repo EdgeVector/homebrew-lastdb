@@ -14,9 +14,9 @@ version="$(awk -F'"' '/^  version "/ {print $2}' Formula/lastdb.rb)"
 previous="$(git show "${BASE:-HEAD}:Formula/lastdb.rb" 2>/dev/null || true)"
 if [[ "$previous" == *"lastdb setup --"* ]] || grep -q 'lastdb setup --' Formula/lastdb.rb || lastdb setup --help >/dev/null 2>&1; then
     lastdb setup --non-interactive --json </dev/null | jq -e --arg v "$version" '.ready and ((.database.build | split(" ")[0]) == $v)'
+    source "$GITHUB_WORKSPACE/public-guide/scripts/quickstart-record.sh"
     (
         cd "$GITHUB_WORKSPACE/public-guide"
-        source scripts/quickstart-record.sh
         out="$(mktemp -d "$RUNNER_TEMP/first-record.XXXXXX")"
         write_first_record
         read_first_record
@@ -28,10 +28,8 @@ if [[ "$previous" == *"lastdb setup --"* ]] || grep -q 'lastdb setup --' Formula
         exit 1
     fi
     lastdb setup --non-interactive --json </dev/null | jq -e '.ready and .database.action == "reused"'
-    # This public app is a fixture. The customer supplies their chosen ID.
-    lastdb setup --app lastsecrets --non-interactive --json </dev/null > "$RUNNER_TEMP/app-setup.json"
-    revision="$(jq -er 'select(.ready and .app.id == "lastsecrets") | .app.revision' "$RUNNER_TEMP/app-setup.json")"
-    lastdb app status lastsecrets --check --json | jq -e --arg rev "$revision" '.[0] | .state == "current" and .installed_release == $rev'
+    revision="$(verify_release_app lastsecrets "$RUNNER_TEMP/app-setup.json")"
+    echo "Verified stable LastSecrets at $revision." >> "$GITHUB_STEP_SUMMARY"
 else
     # Pre-setup releases of the same self-updating service.
     lastdb service install --json </dev/null
