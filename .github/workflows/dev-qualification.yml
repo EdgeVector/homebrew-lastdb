@@ -70,6 +70,12 @@ jobs:
         run: |
           set -euo pipefail
           dir="$(mktemp -d /private/tmp/notes.XXXXXX)"
+          # The 0.24 org preset uses the compiled command from the signed install.
+          source public-guide/scripts/quickstart-record.sh
+          prefix="$(guide_prefix)"
+          if [[ -z "$prefix" ]]; then
+            verify_release_app people "$dir/people.json"
+          fi
           cp public-guide/public/examples/shared-notes.mjs "$dir/"
           sdk=$(jq -er 'select(.name == "@lastdb/app-sdk") | .version | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' engine/lastdb_app_sdk/package.json)
           cd "$dir"
