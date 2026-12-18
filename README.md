@@ -13,13 +13,12 @@ See [lastdb.com](https://lastdb.com/).
 > which runs `scripts/ci.sh`).
 
 > **Homebrew installs LastDB Mini.** `brew services start lastdb` runs
-> `lastdbd`: the semantic daemon — schema declare/query/
-> mutate, app-identity, native search, and cloud sync (dormant until
-> `lastdbd connect`) — served over a Unix socket at
-> `~/.lastdb/data/folddb.sock`. No web UI, no ingestion, no discovery. Apps
-> like Brain connect straight to the socket. The tarball ships
-> only `lastdb` and `lastdbd`; install LastDB Desktop for the full UI and
-> ingestion workflows.
+> `lastdbd`. On LastDB 0.24 the owner CLI uses `owner.sock` in the node home
+> (`$LASTDB_HOME`, normally `~/.lastdb`). The shared app socket, `apps.sock`,
+> serves only app routes. Launch installed apps with their normal commands.
+> The launcher supplies a per-app socket through `LASTDB_SOCKET_PATH`.
+> The tarball includes `lastdb` and `lastdbd`. Install LastDB Desktop for
+> the full UI and ingestion workflows.
 
 > **Renamed + consolidated:** FoldDB → **LastDB** (rebrand, 2026-06). Release
 > assets are published here, and this repo's formulas are the only maintained
