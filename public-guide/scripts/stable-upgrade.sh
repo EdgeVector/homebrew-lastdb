@@ -54,6 +54,16 @@ previous="$(jq -er --arg v "$version" '
     [.[] | select(.draft == false and .prerelease == false) | .tag_name |
      select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) | ltrimstr("v") |
      select(semver < ($v | semver))] | max_by(semver) // empty' "$out/releases.json")"
+# Exercise the last v2 catalog and v3 refusal even after a same-format release.
+if [[ "$scenario" == legacy ]]; then
+    previous=0.23.104
+    gh api "repos/$repo/releases/tags/v$previous" > "$out/legacy-target.json"
+    gh api "repos/$repo/releases/tags/v0.23.103" > "$out/legacy-start.json"
+    jq -s 'map(select(.draft == false and .prerelease == false)) | select(length == 2)' \
+        "$out"/legacy-{target,start}.json > "$out/legacy.json"
+    jq -s '.[0]+.[1] | unique_by(.tag_name)' "$out/releases.json" "$out/legacy.json" > "$out/pairs.json"
+    mv "$out/pairs.json" "$out/releases.json"
+fi
 # The release metadata advertises intentional home-format breaks. Keep a
 # same-format update and rollback in the drill on both sides of such a release.
 format() {

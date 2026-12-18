@@ -10,7 +10,9 @@ import { strict as assert } from 'node:assert';
 assert.equal(process.env.GITHUB_ACTIONS, 'true');
 assert.equal(process.platform, 'darwin');
 assert.equal(process.arch, 'arm64');
-const [cli, root] = process.argv.slice(2);
+const [cli, root, prefix] = process.argv.slice(2);
+assert.ok(prefix === '' || prefix === 'LEGACY_');
+const legacy = prefix === 'LEGACY_';
 const app = 'tap-notes';
 const version = '0.1.0';
 const source = join(root, 'source');
@@ -52,6 +54,15 @@ const manifest = {
     probe: [{ argv: ['./' + launcher, '--version'], timeout_ms: 10000 }]
   }
 };
+if (legacy) {
+  delete manifest.app_api_version;
+  manifest.dependencies = {};
+  const note = manifest.schemas[0];
+  note.schema_type = 'Hash';
+  note.record_keys.alternates = {};
+  note.fields.text.type = 'String';
+  manifest.install.probe = [{ argv: ['./' + launcher, '--version'], timeout_s: 10 }];
+}
 writeFileSync(join(source, launcher), '#!/bin/sh\nset -eu\n[ "$1" = --version ]\necho "tap-notes 0.1.0"\n', {mode: 0o755});
 const path = join(source, 'lastdb-app.json');
 writeFileSync(path, bytes(manifest));
@@ -74,17 +85,30 @@ git('config', '--global', 'url.' + pathToFileURL(source).href + '.insteadOf', or
 // both keys to the runner and sign the precise statement being installed.
 const publisher = key(), registry = key();
 const channel = 'stable';
-const statement = bytes({ ...listing, kind: 'app.release', channel });
+// The v2 publisher signs sorted JSON. V3 instead signs the labelled
+// digest of the exact statement. The running build selects one protocol.
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.keys(value).sort().map(k => [k, canonical(value[k])]));
+}
+const entry = { ...listing, channel };
+if (legacy) delete entry.description;
+else entry.kind = 'app.release';
+const statement = bytes(legacy ? canonical(entry) : entry);
 const now = new Date();
 const row = {
-  statement: encode(statement), publisher_key: encode(rawKey(publisher)),
-  publisher_sig: signature(publisher, 'app.release', statement),
+  ...(legacy ? entry : { statement: encode(statement) }),
+  publisher_key: encode(rawKey(publisher)),
+  publisher_sig: legacy ? encode(sign(null, statement, publisher.privateKey)) : signature(publisher, 'app.release', statement),
   publisher_account: 'tap-qualification', status: 'listed', published_at: now.toISOString()
 };
 const payload = bytes({
-  kind: 'registry.list', channel, api_version: listing.api_version,
-  generated_at: now.toISOString(), expires_at: new Date(now.getTime() + 86400000).toISOString(),
-  environment: 'dev', seq: 1, apps: [row], releases: [row]
+  channel, api_version: listing.api_version,
+  generated_at: now.toISOString(),
+  ...(legacy ? {list_version: 2} : {kind: 'registry.list', environment: 'dev',
+    expires_at: new Date(now.getTime() + 86400000).toISOString()}),
+  seq: 1, apps: [row], releases: [row]
 });
 const index = join(root, 'index');
 const directory = join(index, channel, 'api', String(listing.api_version));
@@ -92,15 +116,23 @@ mkdirSync(directory, {recursive: true});
 const keyId = digest(rawKey(registry)).toString('hex');
 writeFileSync(join(directory, 'releases.signed.json'), bytes({
   payload: encode(payload), signature: { alg: 'ed25519', key_id: keyId,
-    payload_sha256: digest(payload).toString('hex'), sig: signature(registry, 'registry.list', payload) }
+    payload_sha256: digest(payload).toString('hex'), sig: legacy
+      ? encode(sign(null, Buffer.from(digest(payload).toString('hex')), registry.privateKey))
+      : signature(registry, 'registry.list', payload) }
 }));
-env.LASTDB_DEV_ENVIRONMENTS_JSON = JSON.stringify({registry_list_keys: [encode(rawKey(registry))]});
+const publicKey = encode(rawKey(registry));
+env.LASTDB_DEV_ENVIRONMENTS_JSON = JSON.stringify(legacy
+  ? {registry_list_key: publicKey} : {registry_list_keys: [publicKey]});
 run(cli, 'app', 'install', app, '--env', 'dev', '--channel', channel,
     '--index', index, '--accept-install', '--json');
 const result = JSON.parse(run(cli, 'app', 'status', app, '--check', '--json'));
-const [item] = result.items;
-assert.equal(item.receipt.trust, 'pinned');
-assert.equal(item.receipt.trust_key, keyId);
+const [item] = legacy ? result : result.items;
+if (legacy) {
+  assert.equal(item.receipt.trust, 'pinned:' + keyId);
+} else {
+  assert.equal(item.receipt.trust, 'pinned');
+  assert.equal(item.receipt.trust_key, keyId);
+}
 assert.equal(item.receipt.sha, sha);
 assert.equal(item.installed_release, sha);
 assert.equal(item.state, 'current');

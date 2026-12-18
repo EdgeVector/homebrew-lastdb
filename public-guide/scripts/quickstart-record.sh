@@ -89,10 +89,11 @@ release_app_revision() {
 # Each operation signs a private, ephemeral catalog under RUNNER_TEMP.
 # Its installation must remain current after service and package changes.
 install_tap_consumer() {
-    local area cli revision
+    local area cli revision prefix
     cli="${1:-$(command -v lastdb)}"
+    prefix="$(guide_prefix)" || return 1
     area="$(mktemp -d "$RUNNER_TEMP/tap-notes.XXXXXX")" || return 1
-    revision="$(node "${BASH_SOURCE[0]%/*}/signed-consumer.mjs" "$cli" "$area")" || return 1
+    revision="$(node "${BASH_SOURCE[0]%/*}/signed-consumer.mjs" "$cli" "$area" "$prefix")" || return 1
     [[ "$revision" =~ ^[a-f0-9]{40}$ ]] || return 1
     [[ "$(release_app_revision tap-notes)" == "$revision" ]] || return 1
     printf '%s\n' "$revision"
