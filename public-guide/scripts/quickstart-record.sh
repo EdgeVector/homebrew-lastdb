@@ -86,28 +86,15 @@ release_app_revision() {
             | .installed_release | select(test("^[0-9a-f]{40}$"))'
 }
 
-# Named setup authorizes the signed dependency closure on current releases.
-# Use the published command as-is. Never substitute next or replay approval
-# tokens from a refused installation.
-verify_release_app() {
-    local app="$1" output="$2" command="${3:-}" revision checked
-    if [[ -n "$command" ]]; then
-        bash -e -c "$command" </dev/null > "$output"
-    else
-        lastdb setup --app "$app" --non-interactive --json </dev/null > "$output"
-    fi || {
-        echo "Signed stable setup for $app failed. A compatible stable listing and its dependencies are required." >&2
-        jq -r '.error | select(. != null) | [.stage, .code] | join(" ")' "$output" >&2
-        return 1
-    }
-    revision="$(jq -er --arg app "$app" '
-        select(.ready and .app.id == $app and .app.state == "ready" and .app.channel == "stable")
-        | .app.revision' "$output")" || return 1
-    checked="$(release_app_revision "$app")" || {
-        echo "Signed stable $app receipt or app check failed." >&2
-        return 1
-    }
-    [[ "$checked" == "$revision" ]] || return 1
+# Each operation signs a private, ephemeral catalog under RUNNER_TEMP.
+# Its installation must remain current after service and package changes.
+install_tap_consumer() {
+    local area cli revision
+    cli="${1:-$(command -v lastdb)}"
+    area="$(mktemp -d "$RUNNER_TEMP/tap-notes.XXXXXX")" || return 1
+    revision="$(node "${BASH_SOURCE[0]%/*}/signed-consumer.mjs" "$cli" "$area")" || return 1
+    [[ "$revision" =~ ^[a-f0-9]{40}$ ]] || return 1
+    [[ "$(release_app_revision tap-notes)" == "$revision" ]] || return 1
     printf '%s\n' "$revision"
 }
 

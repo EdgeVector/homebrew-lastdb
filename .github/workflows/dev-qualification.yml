@@ -98,23 +98,24 @@ jobs:
           write_first_record
           python3 scripts/interrupted-mac.py crash
           read_first_record
-      - name: Run the public shared notes example with the released SDK
+      - name: Install and run a notes consumer with the matching SDK
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           dir="$(mktemp -d /private/tmp/notes.XXXXXX)"
-          # The 0.24 org preset uses the compiled command from the signed install.
-          source public-guide/scripts/quickstart-record.sh
-          prefix="$(guide_prefix)"
-          if [[ -z "$prefix" ]]; then
-            verify_release_app people "$dir/people.json"
-          fi
-          cp public-guide/public/examples/shared-notes.mjs "$dir/"
           sdk=$(jq -er 'select(.name == "@lastdb/app-sdk") | .version | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' engine/lastdb_app_sdk/package.json)
           cd "$dir"
-          npm init -y
+          lastdb dev init tap-example
+          cd tap-example
           npm install --ignore-scripts --no-audit --no-fund "https://github.com/EdgeVector/lastdb/releases/download/sdk-v${sdk}/lastdb-app-sdk-${sdk}.tgz"
-          node shared-notes.mjs
+          trap 'lastdb dev down' EXIT
+          lastdb dev up --preset single
+          lastdb dev install owner .
+          note="Tap $(uuidgen)"
+          result="$(lastdb dev exec --as-app tap-example owner -- ./bin/tap-example roundtrip "$note")"
+          [[ "$result" == "$note" ]]
+          lastdb dev down
+          trap - EXIT
 
   two-mac-synthetic:
     uses: ./.github/workflows/two-mac-synthetic.yml

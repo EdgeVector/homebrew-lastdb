@@ -11,7 +11,7 @@ stage_init public-install "${STAGE_OUTCOME_FILE:-${RUNNER_TEMP:-/tmp}/stage-outc
   {"id":"install","criteria":["published install command succeeds","daemon runs the installed formula version","installed version equals the frozen release version when one is given"]},
   {"id":"first-record","criteria":["guide schema, write and read return the sample record","a per-run record round-trips","first verified read under 60 seconds"]},
   {"id":"database-reuse","criteria":["rerunning setup reuses the existing database","a created database is listed"]},
-  {"id":"apps","criteria":["each published app setup reports ready at a revision","each app receipt is current at that revision"]},
+  {"id":"apps","criteria":["signed tap consumer installs from the local catalog","receipt and probe match the installed revision"]},
   {"id":"stop-services","criteria":["published stop command unloads the node and registry LaunchAgents"]},
   {"id":"restart","criteria":["bootstrap formula removed","retained managed binary present","published resume command restores the same release","both records read back after restart"]},
   {"id":"retained-binaries","criteria":["retained lastdb and lastdbd match the release manifest","daemon build equals the frozen version","Homebrew formula is no longer installed"]}
@@ -30,7 +30,6 @@ exec </dev/null
 stage_pass clean-runner
 commands="$(node --input-type=module -e 'import { QUICKSTART } from "./src/content/operations.js"; console.log(JSON.stringify(QUICKSTART))')"
 install="$(jq -er .install <<< "$commands")"
-app_command="$(jq -er .app <<< "$commands")"
 if [[ ${CHECK_PUBLIC_SITE:-false} == true ]]; then
     stage_begin website-quickstart
     python3 scripts/verify-live-quickstart.py "$commands"
@@ -84,14 +83,9 @@ bash -c "${install#* && }" | jq -e '.ready and .app == null and .database.action
 bash -c 'lastdb db list --json' | jq -e --arg id "$id" '.databases | any(.id == $id and .name == "quickstart-check")'
 stage_pass database-reuse
 stage_begin apps
-# Public fixtures have different manifests and use the identical CLI contract.
-for app in lastsecrets brain; do
-    start=$SECONDS
-    cmd="${app_command/--app lastsecrets/--app $app}"
-    rev="$(verify_release_app "$app" "$out/$app.json" "$cmd")"
-    echo "$app ready in $((SECONDS - start))s at $rev." >> "$GITHUB_STEP_SUMMARY"
-    stage_target "app_$app" "$rev"
-done
+revision="$(install_tap_consumer)"
+stage_target app_tap_notes "$revision"
+echo "Signed tap consumer ready at $revision." >> "$GITHUB_STEP_SUMMARY"
 stage_pass apps
 
 # Unload both fresh-install services, then restore them from their retained
@@ -124,6 +118,7 @@ hash -r
 [[ -x "$HOME/.lastdb/current/lastdb" ]]
 bash -ex -c "$resume"
 wait_for_release "$version"
+[[ "$(release_app_revision tap-notes)" == "$revision" ]]
 read_first_record
 echo 'Removed the bootstrap formula, stopped both jobs and read both full records after restarting the managed node.' >> "$GITHUB_STEP_SUMMARY"
 stage_pass restart

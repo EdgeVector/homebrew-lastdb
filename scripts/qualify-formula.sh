@@ -28,8 +28,8 @@ if [[ "$previous" == *"lastdb setup --"* ]] || grep -q 'lastdb setup --' Formula
         exit 1
     fi
     lastdb setup --non-interactive --json </dev/null | jq -e '.ready and .database.action == "reused"'
-    revision="$(verify_release_app lastsecrets "$RUNNER_TEMP/app-setup.json")"
-    echo "Verified stable LastSecrets at $revision." >> "$GITHUB_STEP_SUMMARY"
+    revision="$(install_tap_consumer)"
+    echo "Verified signed tap consumer at $revision." >> "$GITHUB_STEP_SUMMARY"
 else
     # Pre-setup releases of the same self-updating service.
     lastdb service install --json </dev/null
