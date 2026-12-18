@@ -57,12 +57,13 @@ for required in \
   public-guide/scripts/released-synthetic-relay.py \
   public-guide/scripts/two-mac-synthetic.py \
   public-guide/scripts/dev-mac-handoff.sh \
-  public-guide/public/examples/shared-notes.mjs
+  public-guide/scripts/signed-consumer.mjs
 do
   test -f "$required"
 done
 
 if command -v node >/dev/null 2>&1; then
+  node --check public-guide/scripts/signed-consumer.mjs
   (
     cd public-guide
     node --input-type=module -e '

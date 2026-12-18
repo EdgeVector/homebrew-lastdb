@@ -134,6 +134,13 @@ scripts and reusable workflows are vendored in `public-guide/` and `.github/`
 so this public tap does not depend on external repository checkouts. Daily
 website operations also run against the current published package and guide.
 
+The tap signs its own notes consumer and installs it through a disposable
+local DEV catalog on the hosted Mac. The probe, pinned receipt and revision
+must survive upgrade and rollback. The release SDK also runs a fresh starter
+against a local development node. The personal and shared relay operations
+and two-Mac checks use the released pair. Each production app owns its
+separate installation journey, including the organization preset.
+
 Withdrawal is rehearsed by restoring the previous formula inside a disposable
 tap and installing it from scratch. A separate dry run checks the signed DEV
 list for the currently published stable version. Neither exercise changes a

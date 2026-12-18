@@ -17,11 +17,11 @@ else
   {"id":"clean-runner","criteria":["fresh Apple Silicon Actions host","no LastDB home or LaunchAgents"]},
   {"id":"install","criteria":["tap formula installs","installed version identified"]},
   {"id":"select-releases","criteria":["previous stable and same-format start release chosen from published releases","release archives match their published digests"]},
-  {"id":"previous-home","criteria":["start release service installed","LastSecrets app installed and current","first record and interrupted-Mac seed written"]},
-  {"id":"upgrade","criteria":["lastdb upgrade moves the home to the target release","records, seed and LastSecrets stay readable at the same revision"]},
+  {"id":"previous-home","criteria":["start release service installed","the signed tap consumer app installed and current","first record and interrupted-Mac seed written"]},
+  {"id":"upgrade","criteria":["lastdb upgrade moves the home to the target release","records, seed and the signed tap consumer stay readable at the same revision"]},
   {"id":"retired-refusal","criteria":["upgrade to the retired 0.23.62 pair is refused","home stays readable"]},
   {"id":"format-refusal","criteria":["upgrade across a home-format break is refused","home stays readable"]},
-  {"id":"rollback","criteria":["lastdb upgrade --rollback returns to the start release","records, seed and LastSecrets stay readable"]}
+  {"id":"rollback","criteria":["lastdb upgrade --rollback returns to the start release","records, seed and the signed tap consumer stay readable"]}
 ]'
 fi
 stage_init "stable-upgrade-$scenario" "${STAGE_OUTCOME_FILE:-${RUNNER_TEMP:-/tmp}/stage-outcome/stable-upgrade-$scenario.json}" "$stage_spec"
@@ -54,6 +54,16 @@ previous="$(jq -er --arg v "$version" '
     [.[] | select(.draft == false and .prerelease == false) | .tag_name |
      select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) | ltrimstr("v") |
      select(semver < ($v | semver))] | max_by(semver) // empty' "$out/releases.json")"
+# Exercise the last v2 catalog and v3 refusal even after a same-format release.
+if [[ "$scenario" == legacy ]]; then
+    previous=0.23.104
+    gh api "repos/$repo/releases/tags/v$previous" > "$out/legacy-target.json"
+    gh api "repos/$repo/releases/tags/v0.23.103" > "$out/legacy-start.json"
+    jq -s 'map(select(.draft == false and .prerelease == false)) | select(length == 2)' \
+        "$out"/legacy-{target,start}.json > "$out/legacy.json"
+    jq -s '.[0]+.[1] | unique_by(.tag_name)' "$out/releases.json" "$out/legacy.json" > "$out/pairs.json"
+    mv "$out/pairs.json" "$out/releases.json"
+fi
 # The release metadata advertises intentional home-format breaks. Keep a
 # same-format update and rollback in the drill on both sides of such a release.
 format() {
@@ -122,8 +132,7 @@ wait_for_release "$start_version"
 # Only its original service, records and file are part of the layout refusal.
 revision=
 if [[ "$scenario" != interim ]]; then
-    "$old" app install lastsecrets --accept-install --json > "$out/app.json"
-    revision="$(release_app_revision lastsecrets)"
+    revision="$(install_tap_consumer "$old")"
 fi
 write_first_record
 python3 scripts/interrupted-mac.py seed
@@ -133,7 +142,7 @@ verify_home() {
     read_first_record
     python3 scripts/interrupted-mac.py verify
     [[ "$scenario" == interim ]] && return 0
-    [[ "$(release_app_revision lastsecrets)" == "$revision" ]]
+    [[ "$(release_app_revision tap-notes)" == "$revision" ]]
 }
 # Require the invoking updater's specific refusal code and a matching home
 # format diagnosis. Exit 2 from a current CLI would be a parser error.
@@ -217,4 +226,4 @@ stage_begin rollback
 lastdb upgrade --rollback --json
 verify_home "$start_version"
 stage_pass rollback "$target_version -> $start_version"
-echo "Stable $start_version → $target_version → $start_version retained both records and LastSecrets at $revision." >> "$GITHUB_STEP_SUMMARY"
+echo "Stable $start_version → $target_version → $start_version retained both records and the signed tap consumer at $revision." >> "$GITHUB_STEP_SUMMARY"
