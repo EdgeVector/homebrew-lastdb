@@ -1,15 +1,21 @@
 """Qualify the Homebrew release on real macOS binaries with synthetic relay state."""
-from pathlib import Path
+import argparse
 import os
 import sys
+from pathlib import Path
 
 from released_operation_identity import operation_version_arguments
 from released_relay import prepare_relay
 
 
 def main():
-    engine, prefix, output = map(Path, sys.argv[1:])
-    engine, prefix, output = engine.resolve(), prefix.resolve(), output.resolve()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("engine", type=Path)
+    parser.add_argument("prefix", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--operation", choices=("personal", "shared"), help="Run both when omitted")
+    args = parser.parse_args()
+    engine, prefix, output = args.engine.resolve(), args.prefix.resolve(), args.output.resolve()
     binary = engine / "target" / "debug" / "reference_relay"
     cli, daemon = prefix / "bin" / "lastdb", prefix / "bin" / "lastdbd"
     revision = os.environ["RELEASE_SHA"]
@@ -20,20 +26,37 @@ def main():
     print(f"Selected release version={version} source={revision}", flush=True)
     output.mkdir(parents=True, exist_ok=True)
     sys.path[:0] = [str(engine / "scripts" / "operations"), str(engine / "scripts")]
+    common = ["--daemon", str(daemon), "--cli", str(cli), "--revision", revision]
+    if args.operation in (None, "personal"):
+        run_personal(engine, binary, output, common, version)
+    if args.operation in (None, "shared"):
+        run_shared(engine, binary, output, common, version)
 
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        completed = args.operation or "personal and shared"
+        with open(summary, "a", encoding="utf-8") as stream:
+            stream.write(
+                f"Homebrew {version} ({revision}) passed {completed} database "
+                "operations with release-matched binaries and local synthetic relay state.\n"
+            )
+
+
+def run_personal(engine, binary, output, common, version):
     # This proof owns and starts its reference_relay processes. It uses the exact
     # installed Homebrew binaries and the matching LastDB source revision.
     import personal_database_proof as personal
 
     sys.argv = [
         str(engine / "scripts/operations/personal_database_proof.py"),
-        "--daemon", str(daemon), "--cli", str(cli), "--relay-bin", str(binary),
-        "--revision", revision, "--output", str(output / "personal"),
+        *common, "--relay-bin", str(binary), "--output", str(output / "personal"),
         "--part", "devices",
         *operation_version_arguments(personal, "Device", version),
     ]
     personal.main()
 
+
+def run_shared(engine, binary, output, common, version):
     # The shared proof needs to inspect local relay data as well as its HTTP routes.
     # Keep this separate relay and every proof home under the caller's temporary root.
     shared_root = output / "shared"
@@ -47,22 +70,13 @@ def main():
         relay.start()
         sys.argv = [
             str(engine / "scripts/operations/shared_database_proof.py"),
-            "--daemon", str(daemon), "--cli", str(cli), "--relay-url", relay.url,
-            "--relay-data", str(relay.data), "--revision", revision,
+            *common, "--relay-url", relay.url, "--relay-data", str(relay.data),
             "--output", str(shared_root / "proof"),
             *version_arguments,
         ]
         shared.main()
     finally:
         relay.stop()
-
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary:
-        with open(summary, "a", encoding="utf-8") as stream:
-            stream.write(
-                f"Homebrew {version} ({revision}) passed personal and shared database "
-                "operations with release-matched binaries and local synthetic relay state.\n"
-            )
 
 
 if __name__ == "__main__":
