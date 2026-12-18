@@ -7,9 +7,16 @@ permissions:
   actions: read
 
 jobs:
-  synthetic:
+  relay:
+    strategy:
+      fail-fast: false
+      matrix:
+        operation: [personal, shared]
     runs-on: macos-15
     timeout-minutes: 80
+    outputs:
+      personal: ${{ steps.qualify.outputs.personal }}
+      shared: ${{ steps.qualify.outputs.shared }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,14 +38,40 @@ jobs:
             cargo build --locked -p relay_protocol --features frame-tool --bin frame-tool
           fi
       - name: Run released binaries against bounded synthetic relay
+        id: qualify
         env:
+          OPERATION: ${{ matrix.operation }}
           RELEASE_SHA: ${{ steps.release.outputs.sha }}
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           root="$(mktemp -d "$RUNNER_TEMP/released-synthetic.XXXXXX")"
-          python3 public-guide/scripts/released-synthetic-relay.py "$GITHUB_WORKSPACE/engine" "$(brew --prefix lastdb)" "$root"
+          python3 public-guide/scripts/released-synthetic-relay.py "$GITHUB_WORKSPACE/engine" \
+            "$(brew --prefix lastdb)" "$root" --operation "$OPERATION"
+          printf '%s=%s@%s\n' "$OPERATION" "$RELEASE_VERSION" "$RELEASE_SHA" >> "$GITHUB_OUTPUT"
+
+  # The promotion history requires "dev / synthetic". Each Mac reports its own
+  # release identity only after its operation and cleanup have succeeded.
+  synthetic:
+    needs: relay
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require both operations on the same release
+        env:
+          RESULT: ${{ needs.relay.result }}
+          PERSONAL: ${{ needs.relay.outputs.personal }}
+          SHARED: ${{ needs.relay.outputs.shared }}
+        run: |
+          set -euo pipefail
+          identity='^[0-9]+\.[0-9]+\.[0-9]+@[0-9a-f]{40}$'
+          if [[ "$RESULT" != success || ! "$PERSONAL" =~ $identity || "$PERSONAL" != "$SHARED" ]]; then
+            echo "::error::Personal and shared operations must both pass on the same Homebrew version and source."
+            exit 1
+          fi
+          echo "Personal and shared database operations passed on Homebrew $PERSONAL." >> "$GITHUB_STEP_SUMMARY"
 
   local:
     runs-on: macos-15
