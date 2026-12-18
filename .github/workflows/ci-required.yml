@@ -6,6 +6,9 @@ name: ci-required
 on:
   pull_request:
     branches: [main]
+    # A published formula head is immutable. After a gate repair lands on
+    # main, edit the PR description to qualify the new merge with that head.
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
   workflow_dispatch:

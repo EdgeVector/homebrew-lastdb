@@ -138,21 +138,30 @@ verify_home() {
 # Require the invoking updater's specific refusal code and a matching home
 # format diagnosis. Exit 2 from a current CLI would be a parser error.
 refuse_pair() {
-    local cli="$1" build="$2" pair="$3" output="$4" expected reason before code=0
+    local cli="$1" build="$2" pair="$3" output="$4" expected reason before code=0 exact=
     case "$build" in
         0.23.*)
             expected=2
             reason='incompatible 0\.23\.62 home layout|different home format' ;;
         0.24.*)
             expected=6
-            reason='of an older home format|this home needs home format [0-9]+ or newer|this build stores home format [0-9]+ or newer' ;;
+            reason='of an older home format|this home needs home format [0-9]+ or newer|this build stores home format [0-9]+ or newer'
+            if [[ -n "${retired:-}" && "$pair/lastdb" == "$retired" ]]; then
+                # The retired 0.23.62 pair prints the full disk-run marker. The
+                # current updater cannot parse it as a reader/writer declaration.
+                "$pair/lastdbd" --accepted-home-format > "$out/retired-marker"
+                printf 'format=16\nhome=disk-run\ncas=disk-cas\n' | cmp - "$out/retired-marker"
+                exact='this build cannot say which home format it opens (`--accepted-home-format` printed no `format=<n>`); it is refused'
+            fi ;;
         *) echo "Unreviewed updater: $build" >&2; return 1 ;;
     esac
     before="$(readlink "$HOME/.lastdb/current")"
     "$cli" upgrade --pair "$pair" --json > "$output" || code=$?
     [[ $code == "$expected" ]]
-    jq -e --argjson code "$expected" --arg reason "$reason" '
-        .exit_code == $code and .result == "refused" and (.message | test($reason))' "$output"
+    jq -e --argjson code "$expected" --arg reason "$reason" --arg exact "$exact" '
+        .exit_code == $code and .result == "refused" and
+        (if $exact == "" then (.message | test($reason)) else .message == $exact end)' "$output"
+    echo "Verified the format refusal from $build (exit $expected)."
     [[ "$(readlink "$HOME/.lastdb/current")" == "$before" ]]
 }
 if [[ "$scenario" == interim ]]; then
