@@ -72,6 +72,7 @@ def main():
         raise RuntimeError("Three qualified recovery attempts failed; operator diagnosis is required")
     # The original receiver rechecks signatures, exact native source, merged PR,
     # required checks, and fresh accepted-main product qualification before finalizing.
+    # repo-layer-check-ok: Dispatch only this repository's original signed publisher.
     gh(prefix + "actions/workflows/stable-publisher.yml/dispatches",
        {"ref": "main", "inputs": {"branch": f"stable/{version}", "recover": "true"}})
     print(f"Dispatched {title} through the original strict receiver; completion is pending.")
