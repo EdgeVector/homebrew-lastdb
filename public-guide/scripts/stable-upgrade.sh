@@ -64,8 +64,11 @@ if [[ "$scenario" == legacy ]]; then
     jq -s '.[0]+.[1] | unique_by(.tag_name)' "$out/releases.json" "$out/legacy.json" > "$out/pairs.json"
     mv "$out/pairs.json" "$out/releases.json"
 fi
-# The release metadata advertises intentional home-format breaks. Keep a
-# same-format update and rollback in the drill on both sides of such a release.
+# Release notes advertise each build's writer format. A writer bump is only a
+# break when the candidate's published min_reader is above the previous writer's
+# format (or the candidate cannot open the previous min_reader). That matches
+# `needs_cross_format_refuse` in LastDB: compatible bumps (for example 40 → 44
+# with min_reader 40) must upgrade and roll back in place.
 format() {
     jq -er --arg t "v$1" '.[] | select(.tag_name==$t) | .body | capture("Home format (?<n>[0-9]+), API").n' "$out/releases.json"
 }
@@ -79,22 +82,52 @@ download_pair() {
     (cd "$out/$v" && printf '%s  %s\n' "$sha" "$asset" | shasum -a 256 -c - && tar -xzf "$asset") >&2
     find "$out/$v" -type f -name lastdb
 }
+# `(format, min_reader)` from `lastdbd --accepted-home-format`. Older builds that
+# print only `format=<n>` treat min_reader as that format.
+accepted_bounds() {
+    local accepted format min_reader
+    accepted="$("$1/lastdbd" --accepted-home-format)"
+    format="$(printf '%s\n' "$accepted" | sed -n 's/^format=\([1-9][0-9]*\)$/\1/p' | head -n1)"
+    min_reader="$(printf '%s\n' "$accepted" | sed -n 's/^min_reader=\([1-9][0-9]*\)$/\1/p' | head -n1)"
+    [[ -n "$format" ]]
+    [[ -n "$min_reader" ]] || min_reader="$format"
+    printf '%s %s\n' "$format" "$min_reader"
+}
+# True when the candidate must not open a home the previous build wrote.
+format_break_between() {
+    local prev_format="$1" prev_min="$2" cand_format="$3" cand_min="$4"
+    (( cand_format < prev_min || cand_min > prev_format ))
+}
 start_version="$previous"
 target_version="$version"
 formula_pair="$(brew --prefix lastdb)/bin"
 target_pair="$formula_pair"
+previous_cli=
 previous_format="$(format "$previous")"
 current_format="$(format "$version")"
+read -r formula_format current_min_reader < <(accepted_bounds "$formula_pair")
+[[ "$formula_format" == "$current_format" ]]
+format_break=0
 if [[ "$previous_format" != "$current_format" ]]; then
-    start_version="$(jq -er --arg v "$previous" --arg f "$previous_format" '
-        def semver: split(".") | map(tonumber);
-        [.[] | select(.draft == false and .prerelease == false) |
-         select(.body | contains("Home format " + $f + ", API")) | .tag_name |
-         select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) | ltrimstr("v") |
-         select(semver < ($v|semver))] | max_by(semver) // empty' "$out/releases.json")"
-    target_version="$previous"
     previous_cli="$(download_pair "$previous")"
-    target_pair="$(dirname "$previous_cli")"
+    previous_pair="$(dirname "$previous_cli")"
+    read -r previous_bin_format previous_min_reader < <(accepted_bounds "$previous_pair")
+    [[ "$previous_bin_format" == "$previous_format" ]]
+    if format_break_between "$previous_format" "$previous_min_reader" "$formula_format" "$current_min_reader"; then
+        format_break=1
+        # Keep a same-format update and rollback on both sides of the break.
+        start_version="$(jq -er --arg v "$previous" --arg f "$previous_format" '
+            def semver: split(".") | map(tonumber);
+            [.[] | select(.draft == false and .prerelease == false) |
+             select(.body | contains("Home format " + $f + ", API")) | .tag_name |
+             select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) | ltrimstr("v") |
+             select(semver < ($v|semver))] | max_by(semver) // empty' "$out/releases.json")"
+        target_version="$previous"
+        target_pair="$previous_pair"
+    else
+        stage_target home_format_compat \
+            "min_reader $current_min_reader opens previous writer $previous_format"
+    fi
 fi
 if [[ "$scenario" == interim ]]; then
     start_version=0.23.62
@@ -102,27 +135,35 @@ if [[ "$scenario" == interim ]]; then
     target_version="$version"
     target_pair="$formula_pair"
 fi
-old="$(download_pair "$start_version")"
+if [[ -n "$previous_cli" && "$start_version" == "$previous" ]]; then
+    old="$previous_cli"
+else
+    old="$(download_pair "$start_version")"
+fi
 if [[ "$scenario" == upgrade && "$version" != 0.23.66 && "$target_version" == "$version" ]]; then
     gh api "repos/$repo/releases/tags/v0.23.62" | jq -e '[.]' > "$out/releases.json"
     retired="$(download_pair 0.23.62)"
 fi
 unset GH_TOKEN
-# Confirm the advertised format against the actual daemon. Newer builds can
-# report a second line giving the minimum reader for that writer format.
+# Confirm the advertised format against the actual daemon.
 check_format() {
-    local accepted
-    accepted="$("$1/lastdbd" --accepted-home-format)"
-    [[ "${accepted%%$'\n'*}" == "format=$2" ]]
+    local got min_reader
+    read -r got min_reader < <(accepted_bounds "$1")
+    [[ "$got" == "$2" ]]
 }
 check_format "$formula_pair" "$current_format"
 if [[ "$scenario" != interim ]]; then
     check_format "$(dirname "$old")" "$previous_format"
-    check_format "$target_pair" "$previous_format"
+    if [[ "$target_version" == "$version" ]]; then
+        check_format "$target_pair" "$current_format"
+    else
+        check_format "$target_pair" "$previous_format"
+    fi
 fi
 [[ -x "$old" && -x "$(dirname "$old")/lastdbd" ]]
 stage_target from_version "$start_version"
 stage_target to_version "$target_version"
+stage_target current_min_reader "$current_min_reader"
 stage_pass select-releases
 stage_begin previous-home
 "$old" service install --json
@@ -208,7 +249,7 @@ if [[ -n "${retired:-}" ]]; then
 else
     stage_skip retired-refusal "not applicable to this release pair"
 fi
-if [[ "$previous_format" != "$current_format" ]]; then
+if (( format_break )); then
     stage_begin format-refusal
     refuse_pair lastdb "$target_version" "$formula_pair" "$out/refusal.json"
     verify_home "$target_version"
@@ -217,10 +258,11 @@ if [[ "$previous_format" != "$current_format" ]]; then
         refuse_pair "$formula_pair/lastdb" "$version" "$formula_pair" "$out/current-refusal.json"
         verify_home "$target_version"
     fi
-    stage_pass format-refusal "$previous_format -> $current_format"
-    echo "Stable $target_version safely refused $version across formats $previous_format → $current_format. The original data and app remained readable." >> "$GITHUB_STEP_SUMMARY"
+    stage_pass format-refusal "$previous_format -> $current_format (min_reader $current_min_reader)"
+    echo "Stable $target_version safely refused $version across formats $previous_format → $current_format (min_reader $current_min_reader). The original data and app remained readable." >> "$GITHUB_STEP_SUMMARY"
 else
-    stage_skip format-refusal "no home-format break between the previous and current stable"
+    stage_skip format-refusal \
+        "no home-format break (previous writer $previous_format, candidate min_reader ${current_min_reader:-n/a})"
 fi
 stage_begin rollback
 lastdb upgrade --rollback --json
