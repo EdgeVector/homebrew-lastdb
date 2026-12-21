@@ -1,4 +1,5 @@
 name: Publish signed stable candidate
+run-name: ${{ inputs.recover && format('Recover {0}', inputs.branch) || format('Publish {0}', inputs.branch || github.ref_name) }}
 
 on:
   push:
@@ -9,6 +10,10 @@ on:
         description: "Existing native-published formula branch: stable/X.Y.Z"
         type: string
         required: true
+      recover:
+        description: "Resume a merged, qualified candidate without PR-creation credentials"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -53,7 +58,7 @@ jobs:
           # Used strictly for opening and arming the verified formula PR after
           # attestation/signature checks pass: GITHUB_TOKEN cannot open PRs under
           # org Actions PR policy and does not trigger pull_request ci-required.
-          TAP_PR_TOKEN: ${{ secrets.GH_PAT }}
+          TAP_PR_TOKEN: ${{ !inputs.recover && secrets.GH_PAT || '' }}
           STABLE_BRANCH: ${{ inputs.branch || github.ref_name }}
           STABLE_CANDIDATE_SHA: ${{ steps.candidate.outputs.sha }}
         run: python3 publisher/scripts/receive-stable.py
