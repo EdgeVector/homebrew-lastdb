@@ -20,9 +20,8 @@ Vendored into `public-guide/` and `.github/` on 2026-12-07:
   - `.github/actions/released-mac/action.yml` (placed at `.github/actions/released-mac/action.yml`)
   - `.github/workflows/dev-qualification.yml` (adapted in `.github/workflows/dev-qualification.yml`)
   - `.github/workflows/two-mac-synthetic.yml` (adapted in `.github/workflows/two-mac-synthetic.yml`)
-- Public install and verification scripts:
+- Public install script and its sample commands:
   - `scripts/install-proof.sh`
-  - `scripts/verify-live-quickstart.py`
   - `src/content/apiExamples.js`
   - `src/content/operations.js`
 

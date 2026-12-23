@@ -1,5 +1,5 @@
 # Shared by the two clean-runner operations. Execute only commands exported by
-# the reviewed local guide source. The deployed site is compared as text only.
+# the reviewed local guide source.
 guide_command() {
     node --input-type=module -e '
       import * as guide from "./src/content/apiExamples.js";

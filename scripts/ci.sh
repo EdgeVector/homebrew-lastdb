@@ -52,7 +52,6 @@ for required in \
   public-guide/scripts/quickstart-record.sh \
   public-guide/scripts/stable-upgrade.sh \
   public-guide/scripts/install-proof.sh \
-  public-guide/scripts/verify-live-quickstart.py \
   public-guide/scripts/interrupted-mac.py \
   public-guide/scripts/released-synthetic-relay.py \
   public-guide/scripts/two-mac-synthetic.py \

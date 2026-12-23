@@ -16,8 +16,9 @@ coverage requirements. Keep the product build, format, lint, syntax, and deploy 
 ## Homebrew promotion
 
 Before promoting a LastDB package, install the proposed formula on a clean hosted
-Apple Silicon Mac. Verify the daemon version and the documented first-use path
-against the signed artifact. This deployment qualification belongs in the
+Apple Silicon Mac. Verify the daemon version and the tap's own first-use
+commands in `public-guide/` against the signed artifact. The tap does not read
+the website; the website proves the commands it publishes. This deployment qualification belongs in the
 required promotion check for formula or installer changes.
 
 Stable publication is split at the repository boundary. Native LastDB creates

@@ -7,7 +7,6 @@ cd "$root"
 source scripts/stage-outcome.sh
 stage_init public-install "${STAGE_OUTCOME_FILE:-${RUNNER_TEMP:-/tmp}/stage-outcome/public-install.json}" '[
   {"id":"clean-runner","criteria":["fresh Apple Silicon Actions host","no lastdb command, home or LaunchAgents"]},
-  {"id":"website-quickstart","criteria":["deployed install guide and agent guide contain the reviewed install commands","deployed developer page and agent guide contain the reviewed API examples"]},
   {"id":"install","criteria":["published install command succeeds","daemon runs the installed formula version","installed version equals the frozen release version when one is given"]},
   {"id":"first-record","criteria":["guide schema, write and read return the sample record","a per-run record round-trips","first verified read under 60 seconds"]},
   {"id":"database-reuse","criteria":["rerunning setup reuses the existing database","a created database is listed"]},
@@ -30,13 +29,6 @@ exec </dev/null
 stage_pass clean-runner
 commands="$(node --input-type=module -e 'import { QUICKSTART } from "./src/content/operations.js"; console.log(JSON.stringify(QUICKSTART))')"
 install="$(jq -er .install <<< "$commands")"
-if [[ ${CHECK_PUBLIC_SITE:-false} == true ]]; then
-    stage_begin website-quickstart
-    python3 scripts/verify-live-quickstart.py "$commands"
-    stage_pass website-quickstart
-else
-    stage_skip website-quickstart "not requested (CHECK_PUBLIC_SITE is not true)"
-fi
 out="$(mktemp -d "$RUNNER_TEMP/quickstart.XXXXXX")"
 source scripts/quickstart-record.sh
 # Hosted images can suppress routine Homebrew work. Time the normal user invocation.
