@@ -6,19 +6,12 @@ local, multi-user NoSQL database: each person's data lives on their own Mac,
 and LastDB handles sync, encryption, backup, and who can read or change what.
 See [lastdb.com](https://lastdb.com/).
 
-> **Repository workflow:** GitHub `EdgeVector/homebrew-lastdb` is the source
-> of truth for review, CI, and merges, and it is the public Homebrew tap and
-> release-asset surface (`brew tap edgevector/lastdb`). Open pull requests on
-> GitHub. The required check is `ci-required` (`.github/workflows/ci-required.yml`,
-> which runs `scripts/ci.sh`).
-
 > **Homebrew installs LastDB Mini.** `brew services start lastdb` runs
 > `lastdbd`. On LastDB 0.24 the owner CLI uses `owner.sock` in the node home
 > (`$LASTDB_HOME`, normally `~/.lastdb`). The shared app socket, `apps.sock`,
 > serves only app routes. Launch installed apps with their normal commands.
 > The launcher supplies a per-app socket through `LASTDB_SOCKET_PATH`.
-> The tarball includes `lastdb` and `lastdbd`. Install LastDB Desktop for
-> the full UI and ingestion workflows.
+> The tarball includes `lastdb` and `lastdbd`.
 
 > **Renamed + consolidated:** FoldDB → **LastDB** (rebrand, 2026-06). Release
 > assets are published here, and this repo's formulas are the only maintained
