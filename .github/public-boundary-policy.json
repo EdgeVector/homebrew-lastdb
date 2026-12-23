@@ -1,0 +1,14 @@
+{
+  "allow": [
+    {
+      "path": "Formula/lastdb.rb",
+      "rule": "internal-process-note",
+      "reason": "The release writes this file, and main must hold the exact bytes of the qualified promotion. The formula template no longer has the note, so the next promotion removes it."
+    },
+    {
+      "path": "Formula/folddb.rb",
+      "rule": "internal-process-note",
+      "reason": "The release writes this file, and main must hold the exact bytes of the qualified promotion. The formula template no longer has the note, so the next promotion removes it."
+    }
+  ]
+}
