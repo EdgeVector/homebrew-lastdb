@@ -131,8 +131,9 @@ For a failed promotion, leave the previous formula in place. Inspect the first
 failed operation and compare the version and source against the bundle manifest.
 Rerun the complete two-Mac operation together if its handoff fails. Qualification
 scripts and reusable workflows are vendored in `public-guide/` and `.github/`
-so this public tap does not depend on external repository checkouts. Daily
-website operations also run against the current published package and guide.
+so this public tap does not depend on external repository checkouts or on the
+deployed website. The website proves the commands it publishes against the
+current published package in its own repository.
 
 The tap signs its own notes consumer and installs it through a disposable
 local DEV catalog on the hosted Mac. The probe, pinned receipt and revision

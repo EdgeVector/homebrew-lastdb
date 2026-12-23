@@ -1,5 +1,6 @@
-// Reviewed copies of the developer examples. The hosted proof runs only local
-// commands and compares them with the deployed page as text.
+// The tap's own sample commands for a first record. The hosted proof runs only
+// these local commands. They need not match the website's wording; the website
+// proves its published commands itself.
 export const OWNER_API_PREFIX = '/api/v2/';
 export const CURRENT_APP_PREFIX = '/app/v6/';
 export const OWNER_SOCKET = '$HOME/.lastdb/owner.sock';
