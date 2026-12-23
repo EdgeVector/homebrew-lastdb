@@ -37,10 +37,12 @@ jobs:
           archive="$(sed -nE 's/^  sha256 "([a-f0-9]{64})"$/\1/p' Formula/lastdb.rb)"
           url="$(sed -nE 's/^  url "([^"]+)"$/\1/p' Formula/lastdb.rb)"
           formula="$(git rev-parse HEAD:Formula/lastdb.rb)"
-          # The promotion commit that last changed the formula names the release in tap history.
-          formula_commit="$(git log -1 --format=%H -- Formula/lastdb.rb)"
-          [[ "$(git rev-parse "$formula_commit:Formula/lastdb.rb")" == "$formula" ]]
           [[ -n "$version" && -n "$archive" ]]
+          # The promotion commit put this version on main and names the release in tap history.
+          # A later commit that edits the formula is not a promotion, and main must still hold
+          # the promoted bytes.
+          formula_commit="$(git log --first-parent -1 --format=%H -S"  version \"$version\"" -- Formula/lastdb.rb)"
+          [[ -n "$formula_commit" && "$(git rev-parse "$formula_commit:Formula/lastdb.rb")" == "$formula" ]]
           tag="v$version"
           [[ "$url" == "https://github.com/EdgeVector/homebrew-lastdb/releases/download/$tag/lastdb-aarch64-apple-darwin.tar.gz" ]]
           release="$(gh api "repos/EdgeVector/homebrew-lastdb/releases/tags/$tag")"

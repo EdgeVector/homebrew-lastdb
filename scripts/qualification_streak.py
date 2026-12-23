@@ -53,9 +53,23 @@ def candidate(sha, source):
     return run["html_url"]
 
 
+def promotion(rev):
+    """The commit that put the formula version of `rev` on main. A later commit that edits the
+    formula is not a promotion."""
+    text = ".".join(map(str, version(rev)))
+    found = git("log", "--first-parent", "--format=%H", "-1", f'-S  version "{text}"', rev, "--", FORMULA)
+    if not found:
+        raise ValueError("Cannot identify the promotion of this version")
+    return found
+
+
 def main():
-    history = git("log", "--first-parent", "--format=%H", "-2", "HEAD", "--", FORMULA).splitlines()
-    current = history[0]
+    current = promotion("HEAD")
+    # Main must still hold the bytes that the promotion qualified.
+    if git("rev-parse", f"{current}:{FORMULA}") != git("rev-parse", f"HEAD:{FORMULA}"):
+        raise ValueError("The formula on main differs from its promotion")
+    older = git("log", "--first-parent", "--format=%H", "-1", f"{current}^", "--", FORMULA)
+    history = [current] + ([promotion(older)] if older else [])
     version_now = version(current)
     if version_now <= (0, 23, 66):
         print("0/2. This release predates protected candidate qualification.")
