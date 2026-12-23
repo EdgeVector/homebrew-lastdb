@@ -4,7 +4,7 @@
 class Lastdb < Formula
   desc "LastDB Mini local-first database daemon"
   homepage "https://lastdb.com"
-  # Apple Silicon macOS only: the release pipeline builds
+  # Apple Silicon macOS only (Tom, 2026-11-29): the release pipeline builds
   # only aarch64-apple-darwin. Keep url/sha256 at the top level so `brew tap`
   # and `brew info` load cleanly on every platform, while `depends_on` refuses
   # Intel Macs and Linux with Homebrew's native architecture/OS errors.
