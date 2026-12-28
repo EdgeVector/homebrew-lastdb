@@ -4,13 +4,13 @@
 class Lastdb < Formula
   desc "LastDB Mini local-first database daemon"
   homepage "https://lastdb.com"
-  # Apple Silicon macOS only (Tom, 2026-11-29): the release pipeline builds
+  # Apple Silicon macOS only: the release pipeline builds
   # only aarch64-apple-darwin. Keep url/sha256 at the top level so `brew tap`
   # and `brew info` load cleanly on every platform, while `depends_on` refuses
   # Intel Macs and Linux with Homebrew's native architecture/OS errors.
-  url "https://github.com/EdgeVector/homebrew-lastdb/releases/download/v0.24.3/lastdb-aarch64-apple-darwin.tar.gz"
-  version "0.24.3"
-  sha256 "ba6d519bcf6f85d4e3a905e4353a5fc1c4f0f44cc36e266eef8cc7a8f7093992"
+  url "https://github.com/EdgeVector/homebrew-lastdb/releases/download/v0.24.4/lastdb-aarch64-apple-darwin.tar.gz"
+  version "0.24.4"
+  sha256 "4458901f4273483ae43ae774c427db061511d94b14e3e4b64cd4e997bf8e15f7"
   license "Apache-2.0"
 
   depends_on arch: :arm64
