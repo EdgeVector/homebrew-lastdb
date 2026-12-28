@@ -202,6 +202,10 @@ refuse_pair() {
                 "$pair/lastdbd" --accepted-home-format > "$out/retired-marker"
                 printf 'format=16\nhome=disk-run\ncas=disk-cas\n' | cmp - "$out/retired-marker"
                 exact='this build cannot say which home format it opens (`--accepted-home-format` printed no `format=<n>`); it is refused'
+                # A home on Direct Sync is refused earlier, before its format is compared.
+                if [[ -e "$HOME/.lastdb/direct-r2-home.json" ]]; then
+                    exact='this home requires a release that supports Direct Sync'
+                fi
             fi ;;
         *) echo "Unreviewed updater: $build" >&2; return 1 ;;
     esac
