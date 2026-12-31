@@ -11,7 +11,7 @@ import time
 from types import SimpleNamespace
 
 from released_operation_identity import legacy_member_version
-from released_relay import prepare_relay
+from released_relay import direct_sync_proofs, prepare_relay
 from stage_outcome import StageRecord
 
 # Stage ids and the criteria each evaluates (contract lastdb.operation.stages/v1).
@@ -28,7 +28,7 @@ STAGES = {
     "recipient": (
         ("start-node", ["synthetic relay and released recipient node start on this Mac", "contact sent"]),
         ("accept-invite", ["invitation decrypted", "initial snapshot checksum verified and imported",
-                           "invite opens the same database", "first record read", "publisher log readable"]),
+                           "invite opens the same database", "first record read"]),
         ("stay-offline", ["relay stopped and offline acknowledged", "value unchanged while offline"]),
         ("catch-up", ["updated snapshot checksum verified and imported", "publisher's edit read after reconnect"]),
     ),
@@ -85,7 +85,9 @@ def pack_snapshot(relay, archive):
         relay.start()
 
 
-def import_snapshot(relay, archive):
+def import_snapshot(relay, archive, replace):
+    """Unpack the publisher's relay state. `replace` drops the state this relay holds; without it the
+    two are merged: each owner's files have names of their own, and this Mac's node owns some."""
     archive = Path(archive)
     checksum = archive.with_suffix(archive.suffix + ".sha256")
     expected = checksum.read_text(encoding="ascii").strip()
@@ -105,7 +107,7 @@ def import_snapshot(relay, archive):
             target = (relay.data.parent / member.name).resolve()
             if relay.data.parent.resolve() not in target.parents:
                 raise RuntimeError("synthetic relay snapshot escaped its temporary root")
-        if relay.data.exists():
+        if replace and relay.data.exists():
             shutil.rmtree(relay.data)
         bundle.extractall(relay.data.parent, filter="data")
 
@@ -139,10 +141,14 @@ def run(role, root, prefix, version, revision, binary, stages):
     engine = (Path(os.environ["GITHUB_WORKSPACE"]) / "engine").resolve()
     log_read = prepare_relay(engine, revision, binary)
     legacy = log_read == "/relay/v1/log/read"
+    direct = direct_sync_proofs(engine)
     sys.path[:0] = [str(engine / "scripts" / "operations"), str(engine / "scripts")]
-    import shared_database_proof as shared
     import v1_records as v1
-    from shared_proof_relay import node_hex, relay_post, signer, stream_head
+    if direct:
+        import member_node as shared
+    else:
+        import shared_database_proof as shared
+        from shared_proof_relay import node_hex, relay_post, signer, stream_head
 
     args = SimpleNamespace(cli=prefix / "bin/lastdb", daemon=prefix / "bin/lastdbd",
                            revision=revision, version_marker=version,
@@ -151,6 +157,19 @@ def run(role, root, prefix, version, revision, binary, stages):
     relay_root.mkdir()
     relay = configure_relay(binary, relay_root)
     peer = None
+
+    def member(name):
+        if direct:
+            return shared.Member(name, args, root, relay)
+        created = shared.Member(name, args, root)
+        legacy_member_version(created, version)
+        return created
+
+    def sent(previous=0):
+        """The relay holds every write of the database, and more than `previous` writes."""
+        if direct:
+            return shared.uploaded(peer.node, peer.db)
+        return stream_head(relay, peer, peer.db) > previous
 
     def write(item):
         if legacy:
@@ -169,8 +188,7 @@ def run(role, root, prefix, version, revision, binary, stages):
         if role == "publisher":
             relay.start()
             # Member enables local relay publication only for the release's owner role.
-            peer = shared.Member("publisher" if legacy else "owner", args, root)
-            legacy_member_version(peer, version)
+            peer = member("publisher" if legacy else "owner")
             peer.start()
             stages.passed("start-node")
             stages.begin("publish-invite")
@@ -190,10 +208,9 @@ def run(role, root, prefix, version, revision, binary, stages):
             grant = peer.act(action="grant", database=peer.db, grantee=contact["key"], role="read",
                              until_ms=expires)
             link = peer.act(action="share_link", database=peer.db)["link"]
-            own_device = signer(peer, peer.db).device_id()
+            stream = {} if direct else {"publisher": node_hex(peer), "device": signer(peer, peer.db).device_id()}
             envelope = json.dumps({
-                "link": link, "db": peer.db, "publisher": node_hex(peer),
-                "device": own_device, "expires": expires,
+                "link": link, "db": peer.db, **stream, "expires": expires,
                 "initial": hashlib.sha256(first.encode()).hexdigest(),
                 "final": hashlib.sha256(second.encode()).hexdigest(),
             }).encode()
@@ -205,21 +222,19 @@ def run(role, root, prefix, version, revision, binary, stages):
                 shared.wait("read grant published to the relay", lambda: peer.act(
                     action="publication_status", database=peer.db, entry_id=grant["entry_id"],
                     seq=grant["seq"])["status"] == "published")
-            shared.wait("publisher's first relay entry",
-                        lambda: stream_head(relay, peer, peer.db) > 0)
+            shared.wait("publisher's first relay entry", sent)
             pack_snapshot(relay, root / "relay-initial.tar.gz")
             stages.passed("initial-snapshot")
             stages.begin("later-edit")
 
             wait_file(root / "offline.json", "recipient offline acknowledgement")
-            previous = stream_head(relay, peer, peer.db)
+            previous = 0 if direct else stream_head(relay, peer, peer.db)
             row = peer.row("sample")
             edited = v1.replace_item(shared.SCHEMA, {"hash": "sample"},
                                      {"id": "sample", "note": second}, row["revision"], database=peer.db)
             status, reply = write(edited)
             shared.require(status == 200 and reply.get("written") == 1, "publisher edit failed")
-            shared.wait("publisher's later relay entry",
-                        lambda: stream_head(relay, peer, peer.db) > previous)
+            shared.wait("publisher's later relay entry", lambda: sent(previous))
             shared.wait("publisher's final local value",
                         lambda: current() == hashlib.sha256(second.encode()).hexdigest())
             stages.passed("later-edit")
@@ -238,8 +253,7 @@ def run(role, root, prefix, version, revision, binary, stages):
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             address = subprocess.check_output(["age-keygen", "-y", str(private_key)], text=True).strip()
             relay.start()
-            peer = shared.Member("recipient", args, root)
-            legacy_member_version(peer, version)
+            peer = member("recipient")
             peer.start()
             atomic_json(root / "contact.json", {"key": peer.key, "address": address,
                                                 "version": version, "source": revision})
@@ -250,18 +264,19 @@ def run(role, root, prefix, version, revision, binary, stages):
             wait_file(root / "relay-initial.tar.gz", "initial synthetic relay state")
             wait_file(root / "relay-initial.tar.gz.sha256", "initial relay checksum")
             relay.stop()
-            import_snapshot(relay, root / "relay-initial.tar.gz")
+            import_snapshot(relay, root / "relay-initial.tar.gz", replace=not direct)
             relay.start()
             peer.db = envelope["db"]
             accepted = peer.act(action="accept", link=envelope["link"])["database"]["id"]
             shared.require(accepted == peer.db, "invite opened a different synthetic database")
             shared.wait("first record on recipient Mac", lambda: current() == envelope["initial"])
-            stream = ({"writer_key": envelope["publisher"], "device_id": envelope["device"]} if legacy
-                      else {"signer": envelope["publisher"], "stream": envelope["device"]})
-            status, answer = relay_post(relay, signer(peer, peer.db), peer.db, node_hex(peer), log_read,
-                                        {"database_id": peer.db, **stream, "from_seq": 1, "limit": 1})
-            shared.require(status == 200, f"initial publisher log read returned HTTP {status}")
-            shared.require(answer.get("entries"), "initial publisher log was empty")
+            if not direct:
+                stream = ({"writer_key": envelope["publisher"], "device_id": envelope["device"]} if legacy
+                          else {"signer": envelope["publisher"], "stream": envelope["device"]})
+                status, answer = relay_post(relay, signer(peer, peer.db), peer.db, node_hex(peer), log_read,
+                                            {"database_id": peer.db, **stream, "from_seq": 1, "limit": 1})
+                shared.require(status == 200, f"initial publisher log read returned HTTP {status}")
+                shared.require(answer.get("entries"), "initial publisher log was empty")
             stages.passed("accept-invite")
             stages.begin("stay-offline")
             relay.stop()
@@ -272,7 +287,7 @@ def run(role, root, prefix, version, revision, binary, stages):
             shared.require(current() == envelope["initial"], "offline recipient changed before reconnect")
             stages.passed("stay-offline")
             stages.begin("catch-up")
-            import_snapshot(relay, root / "relay-latest.tar.gz")
+            import_snapshot(relay, root / "relay-latest.tar.gz", replace=not direct)
             relay.start()
             shared.wait("publisher's edit after reconnect", lambda: current() == envelope["final"])
             stages.passed("catch-up")
@@ -281,6 +296,10 @@ def run(role, root, prefix, version, revision, binary, stages):
                   flush=True)
         else:
             raise ValueError(f"unknown role: {role}")
+    except Exception:
+        if direct and peer is not None:
+            shared.dump([peer])
+        raise
     finally:
         try:
             if peer is not None:
