@@ -3,9 +3,10 @@ import argparse
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 from released_operation_identity import operation_version_arguments
-from released_relay import prepare_relay
+from released_relay import direct_sync_proofs, prepare_relay
 
 
 def main():
@@ -30,7 +31,10 @@ def main():
     if args.operation in (None, "personal"):
         run_personal(engine, binary, output, common, version)
     if args.operation in (None, "shared"):
-        run_shared(engine, binary, output, common, version)
+        if direct_sync_proofs(engine):
+            run_shared_direct(binary, output, cli, daemon, revision, version)
+        else:
+            run_shared(engine, binary, output, common, version)
 
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
@@ -47,13 +51,26 @@ def run_personal(engine, binary, output, common, version):
     # installed Homebrew binaries and the matching LastDB source revision.
     import personal_database_proof as personal
 
-    sys.argv = [
-        str(engine / "scripts/operations/personal_database_proof.py"),
-        *common, "--relay-bin", str(binary), "--output", str(output / "personal"),
-        "--part", "devices",
-        *operation_version_arguments(personal, "Device", version),
-    ]
-    personal.main()
+    # `merge`: backup, restore, edits on several devices, files. `load`: kills under write load.
+    parts = ("merge", "load") if direct_sync_proofs(engine) else ("devices",)
+    version_arguments = operation_version_arguments(personal, "Device", version)
+    for part in parts:
+        sys.argv = [
+            str(engine / "scripts/operations/personal_database_proof.py"),
+            *common, "--relay-bin", str(binary), "--output", str(output / "personal" / part),
+            "--part", part, *version_arguments,
+        ]
+        personal.main()
+
+
+def run_shared_direct(binary, output, cli, daemon, revision, version):
+    # An owner and three members on real nodes: grants, proposals, refusals, reads after a restart.
+    # The case starts and stops its own relay and nodes.
+    import app_contract_shared as shared
+
+    proven = shared.run(SimpleNamespace(
+        cli=cli, daemon=daemon, relay_bin=binary, revision=revision, version_marker=version, output=output))
+    print(f"Shared database behaviors passed: {', '.join(proven)}", flush=True)
 
 
 def run_shared(engine, binary, output, common, version):

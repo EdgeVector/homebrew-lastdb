@@ -4,6 +4,11 @@ import os
 import subprocess
 
 
+def direct_sync_proofs(engine):
+    """The release proves its databases through Direct Sync. Releases up to 0.24.8 used the relay log."""
+    return (engine / "scripts/operations/member_node.py").is_file()
+
+
 def prepare_relay(engine, revision, binary):
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=engine, text=True).strip()
     if head != revision:
