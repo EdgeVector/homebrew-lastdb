@@ -112,6 +112,18 @@ def import_snapshot(relay, archive, replace):
         bundle.extractall(relay.data.parent, filter="data")
 
 
+def on_relay(home, database):
+    """The relay holds the first snapshot of `database` and every access grant this node gave for it.
+
+    The node counts the writes of a new database as sent once it cuts that snapshot, before the relay
+    has it. It keeps `ready.json` after the snapshot is up, and a file for each grant until the relay
+    confirms it.
+    """
+    place = home / "direct-r2" / database
+    return ((place / "ready.json").is_file() and not (place / "bundle.json").exists()
+            and not list((place / "grants").glob("*.json")))
+
+
 def download_handoff(root, filename):
     path = wait_file(Path(root) / filename, filename)
     return json.loads(path.read_text(encoding="utf-8"))
@@ -168,7 +180,7 @@ def run(role, root, prefix, version, revision, binary, stages):
     def sent(previous=0):
         """The relay holds every write of the database, and more than `previous` writes."""
         if direct:
-            return shared.uploaded(peer.node, peer.db)
+            return shared.uploaded(peer.node, peer.db) and on_relay(peer.node.home, peer.db)
         return stream_head(relay, peer, peer.db) > previous
 
     def write(item):
