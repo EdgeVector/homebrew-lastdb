@@ -26,9 +26,3 @@ def operation_version_arguments(module, class_name, version):
 
     cls.__init__ = initialize
     return []
-
-
-def legacy_member_version(member, version):
-    """Only old operation APIs need the pre-contract member adjustment."""
-    if not explicit_version_marker():
-        member.node.version_marker = version
