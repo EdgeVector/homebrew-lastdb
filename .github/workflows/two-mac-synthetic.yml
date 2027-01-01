@@ -35,9 +35,6 @@ jobs:
           brew install age
           python -m pip install cryptography
           cargo build --locked -p reference_relay --bin reference_relay
-          if [[ -f scripts/operations/frame_tool.py ]]; then
-            cargo build --locked -p relay_protocol --features frame-tool --bin frame-tool
-          fi
       - name: Start the participant with its own physical Mac home
         env:
           ROLE: ${{ matrix.role }}
